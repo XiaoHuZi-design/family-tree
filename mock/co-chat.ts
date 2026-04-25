@@ -6,12 +6,23 @@ let conversations = [...mockConversations]
 export default {
   async getConversations() {
     await mockDelay()
-    return { code: 0, msg: 'success', data: { list: conversations } }
+    // 返回格式与 chat.ts getConversations 的映射逻辑对齐
+    const list = conversations.map(c => ({
+      _id: c._id,
+      type: c.type,
+      name: c.name,
+      avatar: c.avatar,
+      members: c.members,
+      lastMessage: { content: c.lastMessage },
+      updateTime: c.lastMessageTime,
+      unreadCount: c.unread
+    }))
+    return { code: 0, msg: 'success', data: { list } }
   },
 
-  async getMessages(data: any) {
+  async getMessages(conversationId: string, page = 1, pageSize = 50) {
     await mockDelay()
-    const msgs = mockMessages[data.conversationId] || []
+    const msgs = mockMessages[conversationId] || []
     return { code: 0, msg: 'success', data: { list: msgs } }
   },
 

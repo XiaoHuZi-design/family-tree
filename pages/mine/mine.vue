@@ -89,12 +89,10 @@ const generationCount = computed(() => {
 })
 
 const menuItems = [
-  { icon: '📝', label: '编辑资料', iconBg: 'linear-gradient(135deg, #4facfe, #00f2fe)' },
-  { icon: '👨‍👩‍👧', label: '家族管理', iconBg: 'linear-gradient(135deg, #43e97b, #38f9d7)' },
-  { icon: '📍', label: '坟位管理', iconBg: 'linear-gradient(135deg, #a18cd1, #fbc2eb)' },
-  { icon: '📋', label: '族谱导出', iconBg: 'linear-gradient(135deg, #fa709a, #fee140)' },
-  { icon: '💬', label: '意见反馈', iconBg: 'linear-gradient(135deg, #667eea, #764ba2)' },
-  { icon: 'ℹ️', label: '关于家族树', iconBg: 'linear-gradient(135deg, #30cfd0, #330867)' }
+  { icon: '📝', label: '编辑资料', iconBg: 'linear-gradient(135deg, #4facfe, #00f2fe)', action: 'editProfile' },
+  { icon: '👨‍👩‍👧', label: '家族管理', iconBg: 'linear-gradient(135deg, #43e97b, #38f9d7)', action: 'familyManage' },
+  { icon: '🧹', label: '清除缓存', iconBg: 'linear-gradient(135deg, #667eea, #764ba2)', action: 'clearCache' },
+  { icon: 'ℹ️', label: '关于家族树', iconBg: 'linear-gradient(135deg, #30cfd0, #330867)', action: 'about' }
 ]
 
 const fetchStats = async () => {
@@ -112,7 +110,39 @@ const fetchStats = async () => {
 }
 
 const handleMenu = (item: any) => {
-  uni.showToast({ title: item.label + '功能开发中', icon: 'none' })
+  switch (item.action) {
+    case 'editProfile':
+      uni.showToast({ title: '编辑资料功能即将上线', icon: 'none' })
+      break
+    case 'familyManage':
+      uni.showToast({ title: '家族管理功能即将上线', icon: 'none' })
+      break
+    case 'clearCache':
+      uni.showModal({
+        title: '清除缓存',
+        content: '确定要清除本地缓存数据吗？',
+        confirmColor: '#2D8B4E',
+        success: (res) => {
+          if (res.confirm) {
+            const token = uni.getStorageSync('uni_id_token')
+            const userInfo = uni.getStorageSync('userInfo')
+            uni.clearStorageSync()
+            if (token) uni.setStorageSync('uni_id_token', token)
+            if (userInfo) uni.setStorageSync('userInfo', userInfo)
+            uni.showToast({ title: '缓存已清除', icon: 'success' })
+          }
+        }
+      })
+      break
+    case 'about':
+      uni.showModal({
+        title: '关于家族树',
+        content: '家族树 v1.0.0\n连接家族，传承记忆\n\n让每一个家族成员都不被遗忘。',
+        showCancel: false,
+        confirmColor: '#2D8B4E'
+      })
+      break
+  }
 }
 
 const handleLogout = () => {

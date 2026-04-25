@@ -85,8 +85,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onShow } from 'vue'
-import { getMoments, likeMoment } from '@/api/moments.ts'
+import { ref, onMounted } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { getMoments, likeMoment, commentMoment } from '@/api/moments.ts'
 
 interface MomentAuthor {
   _id: string
@@ -174,7 +175,26 @@ const goPublish = () => {
 }
 
 const goComment = (item: Moment) => {
-  uni.showToast({ title: '评论功能开发中', icon: 'none' })
+  uni.showModal({
+    title: '评论',
+    editable: true,
+    placeholderText: '说点什么...',
+    confirmText: '发送',
+    confirmColor: '#2D8B4E',
+    success: async (res) => {
+      if (res.confirm && res.content?.trim()) {
+        try {
+          const result = await commentMoment({ momentId: item._id, content: res.content.trim() })
+          if (result.code === 0) {
+            item.comments += 1
+            uni.showToast({ title: '评论成功', icon: 'success' })
+          }
+        } catch {
+          uni.showToast({ title: '评论失败', icon: 'none' })
+        }
+      }
+    }
+  })
 }
 
 onMounted(() => {
