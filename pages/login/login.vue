@@ -3,7 +3,7 @@
     <!-- 顶部品牌区 -->
     <view class="brand-section">
       <view class="logo-wrapper">
-        <text class="tree-icon">🌳</text>
+        <image class="brand-logo" src="/static/icons/android-192.png" mode="aspectFill" />
       </view>
       <text class="app-name">家族树</text>
       <text class="slogan">连接家族，传承记忆</text>
@@ -137,7 +137,7 @@ const ensureAgreed = (onAccepted?: () => void): boolean => {
     uni.showModal({
       title: '用户协议与隐私政策',
       content: '请先阅读并同意《用户协议》和《隐私政策》后再登录使用家族树。',
-      confirmText: '同意并继续',
+      confirmText: '同意',
       confirmColor: '#2D8B4E',
       success: (res) => {
         if (res.confirm) {
@@ -270,12 +270,15 @@ const openPrivacy = () => {
 }
 
 .logo-wrapper {
-  margin-bottom: 20rpx;
+  margin-bottom: 24rpx;
 }
 
-.tree-icon {
-  font-size: 110rpx;
-  line-height: 1;
+.brand-logo {
+  width: 148rpx;
+  height: 148rpx;
+  border-radius: 34rpx;
+  border: 4rpx solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.18);
 }
 
 .app-name {

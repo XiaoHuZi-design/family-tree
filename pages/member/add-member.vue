@@ -344,7 +344,7 @@ const handleSubmit = async () => {
     } else {
       await store.addMember(memberData)
       uni.hideLoading()
-      uni.showToast({ title: '添加成功，已自动排辈', icon: 'success' })
+      uni.showToast({ title: '已添加并排辈', icon: 'success' })
     }
     setTimeout(() => { uni.navigateBack() }, 800)
   } catch (error: any) {
@@ -404,15 +404,25 @@ const handleSubmit = async () => {
 
   .form-input {
     flex: 1;
+    min-width: 0;
     font-size: 28rpx;
     color: #2C2C2C;
   }
 
-  .form-picker {
+  picker {
     flex: 1;
+    min-width: 0;
+  }
+
+  .form-picker {
+    display: block;
+    width: 100%;
     font-size: 28rpx;
     color: #2C2C2C;
     text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .map-pick-btn {

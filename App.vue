@@ -79,4 +79,99 @@ page {
 view, text, image, input, textarea, button, scroll-view {
   box-sizing: border-box;
 }
+
+/* 修复 H5 / WebView 下原生弹窗、输入框、Toast 与 Picker 字体遮挡与截断问题 */
+/* #ifdef H5 */
+uni-modal .uni-modal {
+  width: 84% !important;
+  max-width: 340px !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+}
+
+uni-modal .uni-modal__hd {
+  padding: 20px 20px 8px !important;
+}
+
+uni-modal .uni-modal__title {
+  font-size: 17px !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+  color: #2C2C2C !important;
+  word-break: break-word !important;
+  white-space: normal !important;
+}
+
+uni-modal .uni-modal__bd {
+  padding: 10px 20px 20px !important;
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  color: #555555 !important;
+  max-height: 48vh !important;
+  overflow-y: auto !important;
+  word-break: break-word !important;
+  white-space: pre-wrap !important;
+}
+
+uni-modal .uni-modal__textarea {
+  width: 100% !important;
+  min-height: 46px !important;
+  height: auto !important;
+  padding: 10px 12px !important;
+  margin-top: 6px !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  color: #2C2C2C !important;
+  background-color: #F8F6F2 !important;
+  border: 1px solid #E5E0D8 !important;
+  border-radius: 10px !important;
+  box-sizing: border-box !important;
+}
+
+uni-modal .uni-modal__ft {
+  min-height: 48px !important;
+  line-height: 48px !important;
+}
+
+uni-modal .uni-modal__btn {
+  font-size: 15px !important;
+  line-height: 48px !important;
+  padding: 0 8px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+uni-toast .uni-toast {
+  max-width: 82vw !important;
+  width: auto !important;
+  min-width: 120px !important;
+  padding: 12px 18px !important;
+  border-radius: 12px !important;
+}
+
+uni-toast .uni-toast__content {
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+  word-break: break-word !important;
+  white-space: normal !important;
+}
+
+uni-picker .uni-picker-header {
+  height: 48px !important;
+}
+
+uni-picker .uni-picker-action {
+  font-size: 15px !important;
+  line-height: 48px !important;
+  padding: 0 18px !important;
+}
+
+uni-actionsheet .uni-actionsheet__cell {
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  padding: 14px 16px !important;
+  height: auto !important;
+}
+/* #endif */
 </style>

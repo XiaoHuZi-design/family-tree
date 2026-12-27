@@ -181,7 +181,7 @@ const handleEditProfile = () => {
 
 const handleBindPhonePassword = () => {
   uni.showModal({
-    title: '第 1 步：输入手机号',
+    title: '输入手机号',
     editable: true,
     placeholderText: '请输入11位手机号',
     confirmText: '下一步',
@@ -194,9 +194,9 @@ const handleBindPhonePassword = () => {
         return
       }
       uni.showModal({
-        title: '第 2 步：设置登录密码',
+        title: '设置登录密码',
         editable: true,
-        placeholderText: '请设置 6 位以上密码（用于安卓 App 登录）',
+        placeholderText: '请输入6位以上密码',
         confirmText: '确认绑定',
         confirmColor: '#2D8B4E',
         success: async (pwdRes) => {
@@ -211,7 +211,7 @@ const handleBindPhonePassword = () => {
           uni.hideLoading()
           if (res.code === 0) {
             await userStore.fetchProfile()
-            uni.showToast({ title: '绑定成功，App 可直接登录', icon: 'success' })
+            uni.showToast({ title: '绑定成功，App 可直接登录', icon: 'none', duration: 2200 })
           } else {
             uni.showToast({ title: res.msg || '绑定失败', icon: 'none' })
           }
@@ -268,7 +268,7 @@ const handleMenu = (item: any) => {
     case 'about':
       uni.showModal({
         title: '关于家族树',
-        content: '家族树 v1.0.0\n连接家族，传承记忆\n\n支持上下四代家族成员管理、住址与坟位导航、家族朋友圈及群聊沟通。',
+        content: '家族树 v1.0.1\n连接家族，传承记忆\n\n支持自动亲属排辈、通讯录、坟位导航、家族朋友圈与群聊。',
         showCancel: false,
         confirmColor: '#2D8B4E'
       })

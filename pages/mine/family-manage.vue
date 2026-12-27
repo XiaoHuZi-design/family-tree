@@ -157,14 +157,14 @@ const switchToFamily = async (fam: FamilyInfo) => {
   await familyStore.switchFamily(fam._id, fam.familyName)
   await loadData()
   uni.hideLoading()
-  uni.showToast({ title: `已切换至「${fam.familyName}」`, icon: 'success' })
+  uni.showToast({ title: `已切换至「${fam.familyName}」`, icon: 'none' })
 }
 
 const handleCreateFamily = () => {
   uni.showModal({
     title: '创建新家族',
     editable: true,
-    placeholderText: '请输入家族名称，如：李氏家族',
+    placeholderText: '请输入家族名称',
     confirmColor: '#2D8B4E',
     success: async (res) => {
       if (!res.confirm || !res.content?.trim()) return

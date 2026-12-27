@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>家族树 · 亲友专属入口</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -28,7 +30,15 @@
       text-align: center;
       border-radius: 0 0 32px 32px;
     }
-    .logo { font-size: 62px; margin-bottom: 10px; }
+    .logo {
+      width: 76px;
+      height: 76px;
+      border-radius: 18px;
+      margin: 0 auto 12px;
+      display: block;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+    }
     .hero h1 { font-size: 28px; letter-spacing: 2px; margin-bottom: 8px; }
     .hero p { font-size: 14px; opacity: 0.9; }
     .container {
@@ -95,7 +105,7 @@
   </div>
 
   <div class="hero">
-    <div class="logo">🌳</div>
+    <img class="logo" src="./icon.png" alt="家族树" />
     <h1>家族树</h1>
     <p>连接家族 · 传承记忆 · 亲友专属</p>
   </div>
@@ -104,8 +114,8 @@
     <div class="card">
       <!-- HBuilderX 发行 -> 网站-PC Web或手机H5 编译后的 h5 目录内容放到 ./h5/ -->
       <a class="btn-primary" href="./h5/">🌐 立即进入网页版（免下载）</a>
-      <!-- HBuilderX 云打包出的 APK 命名为 family-tree-v1.0.0.apk 放到本页同目录 -->
-      <a id="apkBtn" class="btn-outline" href="./family-tree-v1.0.0.apk">📱 下载安卓版 App (v1.0.0)</a>
+      <!-- HBuilderX 云打包出的 APK 命名为 family-tree-v1.0.1.apk 放到本页同目录 -->
+      <a id="apkBtn" class="btn-outline" href="./family-tree-v1.0.1.apk">📱 下载安卓版 App (v1.0.1)</a>
       <p class="meta">苹果 / 安卓微信内均可直接点开网页版使用 · 与安卓 App 数据实时互通</p>
     </div>
 

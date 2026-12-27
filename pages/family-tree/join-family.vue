@@ -252,7 +252,7 @@ const handleJoin = async () => {
     uni.removeStorageSync('pendingInviteCode')
     await familyStore.switchFamily(res.familyId, res.familyName)
     uni.hideLoading()
-    uni.showToast({ title: `欢迎加入「${res.familyName}」`, icon: 'success' })
+    uni.showToast({ title: `已加入「${res.familyName}」`, icon: 'none' })
     setTimeout(() => {
       uni.switchTab({ url: '/pages/family-tree/family-tree' })
     }, 800)
@@ -419,8 +419,9 @@ onLoad((options: any) => {
   border-bottom: 1rpx solid #F5F2EE;
 
   .form-label { width: 180rpx; font-size: 28rpx; color: #666; flex-shrink: 0; }
-  .form-input { flex: 1; font-size: 28rpx; color: #2C2C2C; }
-  .form-picker { flex: 1; font-size: 28rpx; color: #2C2C2C; text-align: right; }
+  .form-input { flex: 1; min-width: 0; font-size: 28rpx; color: #2C2C2C; }
+  picker { flex: 1; min-width: 0; }
+  .form-picker { display: block; width: 100%; font-size: 28rpx; color: #2C2C2C; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .rel-section {

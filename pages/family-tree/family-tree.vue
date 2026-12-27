@@ -275,9 +275,9 @@ const handleShareInvite = () => {
   }
   const shareText = buildInviteShareText(familyName.value, code)
   uni.showModal({
-    title: `邀请亲友加入「${familyName.value}」`,
-    content: `家族邀请码：${code}\n\n点复制后直接发到家族微信群，亲友点链接即可认领自己或补充家人，系统会自动按关系排辈分！`,
-    confirmText: '复制邀请链接',
+    title: `邀请加入「${familyName.value}」`,
+    content: `邀请码：${code}\n\n复制后发到家族微信群，亲友点链接即可认领自己或补充家人，系统自动排辈分！`,
+    confirmText: '复制链接',
     confirmColor: '#2D8B4E',
     success: (res) => {
       if (res.confirm) {
@@ -295,7 +295,7 @@ const handleCreateFamily = async () => {
     uni.showModal({
       title: '创建家族',
       editable: true,
-      placeholderText: '请输入家族名称，如：张氏家族',
+      placeholderText: '请输入家族名称（如：胡氏家族）',
       content: '',
       confirmColor: '#2D8B4E',
       success: resolve

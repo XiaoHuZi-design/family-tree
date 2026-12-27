@@ -101,7 +101,7 @@ const handleCreateGroup = () => {
   uni.showModal({
     title: '创建家族群聊',
     editable: true,
-    placeholderText: '输入群名称，如：清明祭祖沟通群',
+    placeholderText: '输入群名称',
     confirmColor: '#2D8B4E',
     success: async (res) => {
       if (!res.confirm || !res.content?.trim()) return

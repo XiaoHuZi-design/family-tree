@@ -2,8 +2,8 @@
     "name" : "家族树",
     "appid" : "__UNI__4CCEBC9",
     "description" : "家族树社交应用 - 家族成员管理、通讯录、住址与坟位导航、家族朋友圈与群聊",
-    "versionName" : "1.0.0",
-    "versionCode" : "100",
+    "versionName" : "1.0.1",
+    "versionCode" : "101",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
@@ -50,7 +50,18 @@
                     "NSLocationAlwaysAndWhenInUseUsageDescription" : "用于为您提供家庭住址与坟位地图定位导航服务"
                 }
             },
-            "sdkConfigs" : {}
+            "sdkConfigs" : {},
+            "icons" : {
+                "android" : {
+                    "hdpi" : "static/icons/android-72.png",
+                    "xhdpi" : "static/icons/android-96.png",
+                    "xxhdpi" : "static/icons/android-144.png",
+                    "xxxhdpi" : "static/icons/android-192.png"
+                },
+                "ios" : {
+                    "appstore" : "static/icons/ios-1024.png"
+                }
+            }
         }
     },
     "quickapp" : {},
