@@ -1,0 +1,68 @@
+{
+  "bsonType": "object",
+  "required": ["memberId"],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "memberId": {
+      "bsonType": "string",
+      "description": "关联成员ID"
+    },
+    "phone": {
+      "bsonType": "string",
+      "maxLength": 20,
+      "description": "手机号"
+    },
+    "wechat": {
+      "bsonType": "string",
+      "maxLength": 50,
+      "description": "微信号"
+    },
+    "email": {
+      "bsonType": "string",
+      "maxLength": 100,
+      "description": "邮箱"
+    },
+    "homeAddress": {
+      "bsonType": "string",
+      "maxLength": 200,
+      "description": "家庭住址"
+    },
+    "graveAddress": {
+      "bsonType": "string",
+      "maxLength": 200,
+      "description": "坟位地址"
+    },
+    "graveLocation": {
+      "bsonType": "object",
+      "properties": {
+        "latitude": {
+          "bsonType": "double",
+          "description": "纬度"
+        },
+        "longitude": {
+          "bsonType": "double",
+          "description": "经度"
+        }
+      },
+      "description": "坟位经纬度坐标"
+    },
+    "createTime": {
+      "bsonType": "timestamp",
+      "description": "创建时间"
+    },
+    "updateTime": {
+      "bsonType": "timestamp",
+      "description": "更新时间"
+    },
+    "isDeleted": {
+      "bsonType": "bool",
+      "defaultValue": false,
+      "description": "是否删除"
+    }
+  }
+}

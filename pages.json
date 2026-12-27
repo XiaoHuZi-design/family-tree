@@ -10,6 +10,14 @@
       }
     },
     {
+      "path": "pages/family-tree/join-family",
+      "style": {
+        "navigationBarTitleText": "加入家族",
+        "navigationBarBackgroundColor": "#2D8B4E",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
       "path": "pages/contacts/contacts",
       "style": {
         "navigationBarTitleText": "通讯录",
@@ -62,6 +70,14 @@
       }
     },
     {
+      "path": "pages/mine/family-manage",
+      "style": {
+        "navigationBarTitleText": "家族管理",
+        "navigationBarBackgroundColor": "#2D8B4E",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
       "path": "pages/member/member-detail",
       "style": {
         "navigationBarTitleText": "成员详情",
@@ -85,15 +101,25 @@
         "navigationBarTextStyle": "white",
         "navigationStyle": "custom"
       }
+    },
+    {
+      "path": "pages/legal/agreement",
+      "style": {
+        "navigationBarTitleText": "协议与隐私政策",
+        "navigationBarBackgroundColor": "#2D8B4E",
+        "navigationBarTextStyle": "white"
+      }
     }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "家族树",
     "navigationBarBackgroundColor": "#2D8B4E",
-    "backgroundColor": "#F5F5F5",
-    "backgroundTextStyle": "light",
-    "enablePullDownRefresh": false
+    "backgroundColor": "#F8F6F2",
+    "backgroundTextStyle": "dark",
+    "enablePullDownRefresh": false,
+    "rpxCalcMaxDeviceWidth": 500,
+    "rpxCalcBaseDeviceWidth": 375
   },
   "tabBar": {
     "color": "#999999",

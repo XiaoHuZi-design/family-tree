@@ -1,0 +1,33 @@
+{
+  "bsonType": "object",
+  "required": ["phone", "code", "expireTime"],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "phone": {
+      "bsonType": "string",
+      "description": "手机号"
+    },
+    "code": {
+      "bsonType": "string",
+      "description": "6位短信验证码"
+    },
+    "expireTime": {
+      "bsonType": "number",
+      "description": "过期时间戳"
+    },
+    "used": {
+      "bsonType": "bool",
+      "defaultValue": false,
+      "description": "是否已使用"
+    },
+    "createTime": {
+      "bsonType": "number",
+      "description": "发送时间戳"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "bsonType": "object",
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "nickname": {
+      "bsonType": "string",
+      "maxLength": 50,
+      "description": "昵称"
+    },
+    "avatar": {
+      "bsonType": "string",
+      "description": "头像URL"
+    },
+    "phone": {
+      "bsonType": "string",
+      "maxLength": 20,
+      "description": "手机号"
+    },
+    "gender": {
+      "bsonType": "int",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "性别（0:未知,1:男,2:女）"
+    },
+    "role": {
+      "bsonType": "string",
+      "description": "默认角色"
+    },
+    "familyIds": {
+      "bsonType": "array",
+      "items": {
+        "bsonType": "string"
+      },
+      "description": "加入的家族ID列表"
+    },
+    "createTime": {
+      "bsonType": "timestamp",
+      "description": "创建时间"
+    },
+    "updateTime": {
+      "bsonType": "timestamp",
+      "description": "更新时间"
+    }
+  }
+}

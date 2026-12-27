@@ -1,0 +1,40 @@
+{
+  "bsonType": "object",
+  "required": ["targetType", "targetId", "reporterId"],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "targetType": {
+      "bsonType": "string",
+      "enum": ["moment", "comment", "chat"],
+      "description": "举报目标类型"
+    },
+    "targetId": {
+      "bsonType": "string",
+      "description": "目标ID"
+    },
+    "reporterId": {
+      "bsonType": "string",
+      "description": "举报人用户ID"
+    },
+    "reason": {
+      "bsonType": "string",
+      "maxLength": 200,
+      "description": "举报原因"
+    },
+    "status": {
+      "bsonType": "string",
+      "enum": ["pending", "resolved", "ignored"],
+      "defaultValue": "pending",
+      "description": "处理状态"
+    },
+    "createTime": {
+      "bsonType": "number",
+      "description": "创建时间"
+    }
+  }
+}

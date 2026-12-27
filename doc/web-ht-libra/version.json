@@ -1,0 +1,8 @@
+{
+  "versionName": "1.0.0",
+  "versionCode": 100,
+  "forceUpdate": false,
+  "notes": "v1.0.0 正式版上线：\n1. 支持亲属关系自动计算辈分与全族自动重排\n2. 支持邀请链接认领与协作补充家族成员\n3. 支持通讯录、坟位导航、家族朋友圈与群聊",
+  "apkUrl": "https://ht-libra.top/family-tree/family-tree-v1.0.0.apk",
+  "downloadPage": "https://ht-libra.top/family-tree/"
+}

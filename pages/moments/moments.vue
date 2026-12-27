@@ -5,7 +5,7 @@
       <view class="cover-content">
         <view class="cover-info">
           <text class="cover-name">{{ familyName }}</text>
-          <text class="cover-sub">家族动态 · {{ moments.length }}条</text>
+          <text class="cover-sub">家族动态 · 共 {{ totalCount }} 条</text>
         </view>
         <view class="publish-btn" @tap="goPublish">
           <text class="pub-icon">✏️</text>
@@ -44,15 +44,20 @@
             <text class="user-emoji">{{ (item.author && item.author.nickname || '?').charAt(0) }}</text>
           </view>
           <view class="user-info">
-            <text class="user-name">{{ item.author && item.author.nickname || '未知' }}</text>
+            <text class="user-name">{{ (item.author && item.author.nickname) || '家族成员' }}</text>
             <text class="post-time">{{ formatTime(item.createTime) }}</text>
           </view>
+          <text class="more-menu" @tap="openMomentMenu(item)">···</text>
         </view>
 
         <view class="card-body">
           <text v-if="item.content" class="post-text">{{ item.content }}</text>
 
-          <view v-if="item.images && item.images.length > 0" class="img-grid" :class="'grid-' + Math.min(item.images.length, 3)">
+          <view
+            v-if="item.images && item.images.length > 0"
+            class="img-grid"
+            :class="'grid-' + Math.min(item.images.length, 3)"
+          >
             <image
               v-for="(img, i) in item.images"
               :key="i"
@@ -70,7 +75,7 @@
         </view>
 
         <view class="card-bottom">
-          <view class="action-btn" :class="{liked: item.isLiked}" @tap="handleLike(item)">
+          <view class="action-btn" :class="{ liked: item.isLiked }" @tap="handleLike(item)">
             <text class="action-emoji">{{ item.isLiked ? '❤️' : '🤍' }}</text>
             <text class="action-num">{{ item.likes || 0 }}</text>
           </view>
@@ -79,52 +84,84 @@
             <text class="action-num">{{ item.comments || 0 }}</text>
           </view>
         </view>
+
+        <!-- 评论展示区 -->
+        <view v-if="item.commentList && item.commentList.length > 0" class="comments-box">
+          <view v-for="cmt in item.commentList" :key="cmt._id" class="comment-row">
+            <text class="comment-author">{{ cmt.authorName }}：</text>
+            <text class="comment-content">{{ cmt.content }}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="load-more-tip">
+        <text class="load-more-text">{{ loadingMore ? '加载中...' : (hasMore ? '上拉加载更多' : '已经到底了') }}</text>
       </view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
-import { getMoments, likeMoment, commentMoment } from '@/api/moments.ts'
+import { ref, computed } from 'vue'
+import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { useFamilyStore } from '@/stores/familyStore'
+import {
+  getMoments,
+  likeMoment,
+  commentMoment,
+  deleteMoment,
+  reportMoment,
+  type Moment
+} from '@/api/moments'
 
-interface MomentAuthor {
-  _id: string
-  nickname: string
-  avatar: string
-}
-
-interface Moment {
-  _id: string
-  author: MomentAuthor
-  content: string
-  images: string[]
-  location?: string
-  likes: number
-  comments: number
-  isLiked: boolean
-  createTime: string
-}
+const familyStore = useFamilyStore()
 
 const moments = ref<Moment[]>([])
 const loading = ref(true)
+const loadingMore = ref(false)
+const hasMore = ref(false)
+const page = ref(1)
+const totalCount = ref(0)
 const liking = ref(false)
-const familyName = ref('家族动态')
 
-const fetchMoments = async () => {
-  loading.value = true
+const familyName = computed(() => {
+  const userInfo = uni.getStorageSync('userInfo')
+  return familyStore.familyName || userInfo?.familyName || '家族动态'
+})
+
+const currentUserId = computed(() => {
+  const userInfo = uni.getStorageSync('userInfo')
+  return userInfo?._id || userInfo?.uid || ''
+})
+
+const fetchMoments = async (reset = true) => {
+  if (reset) {
+    page.value = 1
+    loading.value = true
+  } else {
+    if (!hasMore.value || loadingMore.value) return
+    loadingMore.value = true
+  }
+
   try {
-    const res = await getMoments({ page: 1, pageSize: 20 })
+    const res = await getMoments({ page: page.value, pageSize: 15 })
     if (res.code === 0) {
-      moments.value = res.data.list || []
-    } else {
+      if (reset) {
+        moments.value = res.data.list || []
+      } else {
+        moments.value = [...moments.value, ...(res.data.list || [])]
+      }
+      totalCount.value = res.data.total ?? moments.value.length
+      hasMore.value = !!res.data.hasMore
+      if (hasMore.value) page.value += 1
+    } else if (reset) {
       uni.showToast({ title: res.msg || '获取动态失败', icon: 'none' })
     }
-  } catch (error) {
-    // 网络错误不打扰用户，静默
+  } catch {
+    // 静默处理
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
@@ -159,8 +196,6 @@ const handleLike = async (item: Moment) => {
     } else {
       uni.showToast({ title: res.msg || '操作失败', icon: 'none' })
     }
-  } catch {
-    // 静默
   } finally {
     liking.value = false
   }
@@ -176,33 +211,79 @@ const goPublish = () => {
 
 const goComment = (item: Moment) => {
   uni.showModal({
-    title: '评论',
+    title: '发表评论',
     editable: true,
     placeholderText: '说点什么...',
     confirmText: '发送',
     confirmColor: '#2D8B4E',
     success: async (res) => {
       if (res.confirm && res.content?.trim()) {
-        try {
-          const result = await commentMoment({ momentId: item._id, content: res.content.trim() })
-          if (result.code === 0) {
-            item.comments += 1
-            uni.showToast({ title: '评论成功', icon: 'success' })
-          }
-        } catch {
-          uni.showToast({ title: '评论失败', icon: 'none' })
+        const text = res.content.trim()
+        const result = await commentMoment({ momentId: item._id, content: text })
+        if (result.code === 0) {
+          const userInfo = uni.getStorageSync('userInfo') || {}
+          item.comments += 1
+          item.commentList = [
+            ...(item.commentList || []),
+            {
+              _id: result.data?.commentId || String(Date.now()),
+              authorId: currentUserId.value,
+              authorName: userInfo.nickname || '我',
+              content: text
+            }
+          ]
+          uni.showToast({ title: '评论成功', icon: 'success' })
+        } else {
+          uni.showToast({ title: result.msg || '评论失败', icon: 'none' })
         }
       }
     }
   })
 }
 
-onMounted(() => {
-  fetchMoments()
-})
+const openMomentMenu = (item: Moment) => {
+  const isMine = item.author?._id === currentUserId.value
+  const itemList = isMine ? ['删除这条动态'] : ['举报违规内容']
+
+  uni.showActionSheet({
+    itemList,
+    success: async (res) => {
+      if (isMine && res.tapIndex === 0) {
+        uni.showModal({
+          title: '删除动态',
+          content: '确定要删除这条家族动态吗？',
+          confirmColor: '#E74C3C',
+          success: async (confirmRes) => {
+            if (!confirmRes.confirm) return
+            const delRes = await deleteMoment(item._id)
+            if (delRes.code === 0) {
+              moments.value = moments.value.filter(m => m._id !== item._id)
+              totalCount.value = Math.max(0, totalCount.value - 1)
+              uni.showToast({ title: '已删除', icon: 'success' })
+            } else {
+              uni.showToast({ title: delRes.msg || '删除失败', icon: 'none' })
+            }
+          }
+        })
+      } else if (!isMine && res.tapIndex === 0) {
+        const repRes = await reportMoment(item._id, '用户主动举报违规或不适内容')
+        uni.showToast({ title: repRes.msg || '已提交举报', icon: 'none' })
+      }
+    }
+  })
+}
 
 onShow(() => {
-  fetchMoments()
+  fetchMoments(true)
+})
+
+onPullDownRefresh(async () => {
+  await fetchMoments(true)
+  uni.stopPullDownRefresh()
+})
+
+onReachBottom(() => {
+  fetchMoments(false)
 })
 </script>
 
@@ -214,12 +295,12 @@ onShow(() => {
 
 .cover-section {
   position: relative;
-  height: 320rpx;
+  height: 300rpx;
 
   .cover-bg {
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: linear-gradient(135deg, #2D8B4E 0%, #1E6B3A 50%, #D4A574 100%);
+    background: linear-gradient(135deg, #2D8B4E 0%, #1E6B3A 55%, #D4A574 100%);
   }
 
   .cover-content {
@@ -229,20 +310,20 @@ onShow(() => {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    background: linear-gradient(to top, rgba(0,0,0,0.35), transparent);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.35), transparent);
 
     .cover-info {
       .cover-name {
         display: block;
-        font-size: 48rpx;
+        font-size: 44rpx;
         font-weight: bold;
         color: #FFFFFF;
-        text-shadow: 0 4rpx 12rpx rgba(0,0,0,0.2);
+        text-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.2);
       }
       .cover-sub {
         display: block;
-        font-size: 26rpx;
-        color: rgba(255,255,255,0.85);
+        font-size: 24rpx;
+        color: rgba(255, 255, 255, 0.88);
         margin-top: 8rpx;
       }
     }
@@ -251,14 +332,14 @@ onShow(() => {
       display: flex;
       align-items: center;
       gap: 8rpx;
-      background: rgba(255,255,255,0.95);
-      padding: 16rpx 28rpx;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 14rpx 28rpx;
       border-radius: 32rpx;
-      box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.1);
+      box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.12);
 
       &:active { transform: scale(0.95); }
 
-      .pub-icon { font-size: 28rpx; }
+      .pub-icon { font-size: 26rpx; }
       .pub-text { font-size: 26rpx; font-weight: 600; color: #2D8B4E; }
     }
   }
@@ -271,24 +352,11 @@ onShow(() => {
   align-items: center;
   padding: 120rpx 0;
 
-  .state-text {
-    font-size: 28rpx;
-    color: #999;
-    margin-top: 20rpx;
-  }
-
+  .state-text { font-size: 28rpx; color: #999; margin-top: 20rpx; }
   .empty-icon { font-size: 100rpx; margin-bottom: 16rpx; }
-  .empty-title {
-    font-size: 32rpx;
-    font-weight: 600;
-    color: #2C2C2C;
-    margin-bottom: 12rpx;
-  }
-  .empty-desc {
-    font-size: 26rpx;
-    color: #999;
-    margin-bottom: 48rpx;
-  }
+  .empty-title { font-size: 32rpx; font-weight: 600; color: #2C2C2C; margin-bottom: 12rpx; }
+  .empty-desc { font-size: 26rpx; color: #999; margin-bottom: 40rpx; }
+
   .empty-action {
     padding: 20rpx 48rpx;
     background: #2D8B4E;
@@ -311,7 +379,7 @@ onShow(() => {
 }
 
 .moments-list {
-  padding: 20rpx 24rpx;
+  padding: 20rpx 24rpx 48rpx;
 }
 
 .moment-card {
@@ -319,7 +387,7 @@ onShow(() => {
   border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 16rpx rgba(0,0,0,0.05);
+  box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.05);
 }
 
 .card-top {
@@ -332,7 +400,6 @@ onShow(() => {
     height: 80rpx;
     border-radius: 50%;
     flex-shrink: 0;
-    box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.1);
   }
 
   .user-avatar-placeholder {
@@ -344,25 +411,22 @@ onShow(() => {
     justify-content: center;
     flex-shrink: 0;
     background: linear-gradient(135deg, #2D8B4E, #4CAF50);
-    box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.1);
 
     .user-emoji { font-size: 36rpx; color: #FFFFFF; font-weight: bold; }
   }
 
   .user-info {
+    flex: 1;
     margin-left: 20rpx;
-    .user-name {
-      display: block;
-      font-size: 30rpx;
-      font-weight: 600;
-      color: #2C2C2C;
-    }
-    .post-time {
-      display: block;
-      font-size: 22rpx;
-      color: #999;
-      margin-top: 4rpx;
-    }
+
+    .user-name { display: block; font-size: 30rpx; font-weight: 600; color: #2C2C2C; }
+    .post-time { display: block; font-size: 22rpx; color: #999; margin-top: 4rpx; }
+  }
+
+  .more-menu {
+    font-size: 34rpx;
+    color: #999;
+    padding: 8rpx 12rpx;
   }
 }
 
@@ -378,7 +442,7 @@ onShow(() => {
     gap: 12rpx;
     margin-top: 20rpx;
 
-    &.grid-1 { grid-template-columns: 1fr; max-width: 400rpx; }
+    &.grid-1 { grid-template-columns: 1fr; max-width: 420rpx; }
     &.grid-2 { grid-template-columns: 1fr 1fr; }
     &.grid-3 { grid-template-columns: 1fr 1fr 1fr; }
 
@@ -400,14 +464,14 @@ onShow(() => {
     border-radius: 16rpx;
 
     .loc-icon { font-size: 22rpx; }
-    .loc-text { font-size: 22rpx; color: #999; }
+    .loc-text { font-size: 22rpx; color: #888; }
   }
 }
 
 .card-bottom {
   display: flex;
   gap: 48rpx;
-  padding-top: 20rpx;
+  padding-top: 18rpx;
   margin-top: 16rpx;
   border-top: 1rpx solid #F0EDE8;
 
@@ -420,19 +484,36 @@ onShow(() => {
 
     &:active { background: #F5F2EE; }
 
-    &.liked {
-      .action-emoji { animation: heartPop 0.35s ease; }
-    }
-
     .action-emoji { font-size: 28rpx; }
-    .action-num { font-size: 24rpx; color: #999; }
+    .action-num { font-size: 24rpx; color: #888; }
   }
 }
 
-@keyframes heartPop {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.4); }
-  70% { transform: scale(0.9); }
-  100% { transform: scale(1); }
+.comments-box {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #F8F6F2;
+  border-radius: 14rpx;
+
+  .comment-row {
+    font-size: 25rpx;
+    line-height: 1.6;
+    margin-bottom: 8rpx;
+
+    &:last-child { margin-bottom: 0; }
+
+    .comment-author { color: #2D8B4E; font-weight: 600; }
+    .comment-content { color: #333; }
+  }
+}
+
+.load-more-tip {
+  text-align: center;
+  padding: 20rpx 0 12rpx;
+
+  .load-more-text {
+    font-size: 24rpx;
+    color: #AAA;
+  }
 }
 </style>

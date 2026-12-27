@@ -8,12 +8,22 @@
 
     <!-- Empty State -->
     <view v-else-if="!storeLoading && !generationGroups.length && !searchResults.length" class="empty-wrapper">
-      <text class="empty-icon">🏠</text>
-      <text class="empty-title">暂无家族数据</text>
-      <view v-if="!hasFamily" class="create-family-btn" @tap="handleCreateFamily">
-        <text class="create-family-text">创建家族</text>
+      <text class="empty-icon">🌳</text>
+      <text class="empty-title">{{ hasFamily ? '家族暂无成员' : '开启您的家族树' }}</text>
+      <text class="empty-desc">
+        {{ hasFamily ? '点击下方按钮添加第一位家族成员' : '创建新家族，或输入亲友分享的邀请码加入已有家族' }}
+      </text>
+      <template v-if="!hasFamily">
+        <view class="create-family-btn" @tap="handleCreateFamily">
+          <text class="create-family-text">创建新家族</text>
+        </view>
+        <view class="join-family-btn" @tap="handleJoinFamily">
+          <text class="join-family-text">输入邀请码加入</text>
+        </view>
+      </template>
+      <view v-else class="create-family-btn" @tap="goAddMember">
+        <text class="create-family-text">+ 添加第一位成员</text>
       </view>
-      <text v-else class="empty-desc">点击下方按钮添加第一位家族成员</text>
     </view>
 
     <!-- Main Content -->
@@ -22,11 +32,18 @@
       <view class="header-card">
         <view class="header-row">
           <text class="header-title">{{ familyName }}</text>
-          <view class="header-add-btn" @tap="goAddMember">
-            <text class="header-add-text">+ 添加</text>
+          <view class="header-actions">
+            <view class="header-pill-btn" @tap="handleShareInvite">
+              <text class="header-pill-text">邀请亲友</text>
+            </view>
+            <view class="header-pill-btn primary" @tap="goAddMember">
+              <text class="header-pill-text">+ 添加</text>
+            </view>
           </view>
         </view>
-        <text class="header-subtitle">{{ totalMembers }}位成员 · {{ generationCount }}代传承</text>
+        <text class="header-subtitle">
+          {{ totalMembers }}位成员 · {{ generationCount }}代传承{{ inviteCode ? ' · 邀请码 ' + inviteCode : '' }}
+        </text>
       </view>
 
       <!-- Search Bar -->
@@ -35,7 +52,7 @@
           <text class="search-icon">🔍</text>
           <input
             class="search-input"
-            placeholder="搜索家族成员"
+            placeholder="搜索家族成员姓名"
             placeholder-class="search-placeholder"
             :value="keyword"
             @input="onSearchInput"
@@ -47,7 +64,11 @@
       </view>
 
       <!-- Search Results -->
-      <view v-if="searchResults.length" class="generation-section">
+      <view v-if="keyword.trim() && !searchResults.length" class="no-search-result">
+        <text class="no-search-text">未找到包含“{{ keyword.trim() }}”的成员</text>
+      </view>
+
+      <view v-else-if="searchResults.length" class="generation-section">
         <view class="section-header">
           <text class="section-title">搜索结果</text>
           <text class="section-count">{{ searchResults.length }}人</text>
@@ -60,16 +81,18 @@
             @tap="goDetail(member._id)"
           >
             <view class="card-avatar" :style="{ background: getGradient(member.generation) }">
-              <text class="avatar-emoji">{{ getEmoji(member.relation) }}</text>
+              <text class="avatar-emoji">{{ getEmoji(member.relation, member.gender) }}</text>
             </view>
-            <text class="card-name">{{ member.name }}</text>
-            <text class="card-relation">{{ member.relation }}</text>
+            <view class="card-text-wrap">
+              <text class="card-name">{{ member.name }}</text>
+              <text class="card-relation">{{ member.relation || '成员' }}</text>
+            </view>
           </view>
         </view>
       </view>
 
-      <!-- Generation Groups (shown when not searching) -->
-      <template v-if="!searchResults.length">
+      <!-- Generation Groups -->
+      <template v-else>
         <view
           v-for="group in generationGroups"
           :key="group.generation"
@@ -87,10 +110,15 @@
               @tap="goDetail(member._id)"
             >
               <view class="card-avatar" :style="{ background: getGradient(group.generation) }">
-                <text class="avatar-emoji">{{ getEmoji(member.relation) }}</text>
+                <text class="avatar-emoji">{{ getEmoji(member.relation, member.gender) }}</text>
               </view>
-              <text class="card-name">{{ member.name }}</text>
-              <text class="card-relation">{{ member.relation }}</text>
+              <view class="card-text-wrap">
+                <view class="card-name-row">
+                  <text class="card-name">{{ member.name }}</text>
+                  <text v-if="member.userId && member.userId === currentUserId" class="self-tag">我</text>
+                </view>
+                <text class="card-relation">{{ member.relation || '成员' }}</text>
+              </view>
             </view>
           </view>
         </view>
@@ -100,27 +128,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
-
-interface FamilyMember {
-  _id?: string
-  name: string
-  avatar?: string
-  generation: number
-  relation?: string
-  phone?: string
-  wechat?: string
-  homeAddress?: string
-  graveAddress?: string
-  graveLocation?: {
-    latitude: number
-    longitude: number
-  }
-  remark?: string
-  parentId?: string
-  children?: FamilyMember[]
-}
+import familyApi, { getCurrentFamilyId, type FamilyMember } from '@/api/family'
+import { getRelativeGenerationLabel, buildInviteShareText } from '@/utils/kinship'
 
 interface GenerationGroup {
   generation: number
@@ -133,27 +145,30 @@ const familyStore = useFamilyStore()
 const keyword = ref('')
 const searchResults = ref<FamilyMember[]>([])
 const hasFamily = ref(false)
-const familyName = ref('我的家族')
 
 const storeLoading = computed(() => familyStore.loading)
-
-const generationLabels: Record<number, string> = {
-  1: '第一代 · 祖辈',
-  2: '第二代 · 父辈',
-  3: '第三代 · 吾辈',
-  4: '第四代 · 子辈'
-}
+const familyName = computed(() => familyStore.familyName || '我的家族')
+const inviteCode = computed(() => familyStore.inviteCode || '')
+const currentUserId = computed(() => {
+  const u = uni.getStorageSync('userInfo')
+  return u?._id || u?.uid || ''
+})
 
 const generationGroups = computed<GenerationGroup[]>(() => {
   const tree = familyStore.familyTree
   if (!tree || !tree.length) return []
 
   const grouped: Record<number, FamilyMember[]> = {}
+  let myGen: number | null = null
+
   const collectMembers = (nodes: FamilyMember[]) => {
     for (const node of nodes) {
       const gen = node.generation || 1
       if (!grouped[gen]) grouped[gen] = []
       grouped[gen].push(node)
+      if (node.userId && node.userId === currentUserId.value) {
+        myGen = gen
+      }
       if (node.children && node.children.length) {
         collectMembers(node.children)
       }
@@ -161,24 +176,21 @@ const generationGroups = computed<GenerationGroup[]>(() => {
   }
   collectMembers(tree)
 
-  const generations = Object.keys(grouped)
+  return Object.keys(grouped)
     .map(Number)
     .sort((a, b) => a - b)
-
-  return generations.map((gen) => ({
-    generation: gen,
-    label: generationLabels[gen] || `第${gen}代`,
-    members: grouped[gen]
-  }))
+    .map((gen) => ({
+      generation: gen,
+      label: getRelativeGenerationLabel(gen, myGen),
+      members: grouped[gen]
+    }))
 })
 
-const totalMembers = computed(() => {
-  return generationGroups.value.reduce((sum, g) => sum + g.members.length, 0)
-})
+const totalMembers = computed(() =>
+  generationGroups.value.reduce((sum, g) => sum + g.members.length, 0)
+)
 
-const generationCount = computed(() => {
-  return generationGroups.value.length
-})
+const generationCount = computed(() => generationGroups.value.length)
 
 const generationGradients: Record<number, string> = {
   1: 'linear-gradient(135deg, #667eea, #764ba2)',
@@ -187,25 +199,27 @@ const generationGradients: Record<number, string> = {
   4: 'linear-gradient(135deg, #43e97b, #38f9d7)'
 }
 
-const getGradient = (generation: number): string => {
-  return generationGradients[generation] || 'linear-gradient(135deg, #667eea, #764ba2)'
-}
+const getGradient = (generation: number): string =>
+  generationGradients[generation] || 'linear-gradient(135deg, #667eea, #764ba2)'
 
-const maleOld = ['爷爷', '外公', '伯父', '舅舅']
+const maleOld = ['爷爷', '祖父', '外公', '伯父']
 const maleMiddle = ['父亲', '叔叔', '伯伯', '舅舅', '姑父', '姨父']
-const maleYoung = ['儿子', '侄子', '堂弟', '堂哥', '表弟', '表哥', '弟弟', '哥哥']
-const femaleOld = ['奶奶', '外婆', '伯母', '舅妈']
+const maleYoung = ['儿子', '侄子', '堂弟', '堂哥', '表弟', '表哥', '弟弟', '哥哥', '孙子', '外孙']
+const femaleOld = ['奶奶', '祖母', '外婆']
 const femaleMiddle = ['母亲', '婶婶', '姑姑', '阿姨', '舅妈', '伯母']
-const femaleYoung = ['女儿', '侄女', '堂妹', '堂姐', '表妹', '表姐', '妹妹', '姐姐']
+const femaleYoung = ['女儿', '侄女', '堂妹', '堂姐', '表妹', '表姐', '妹妹', '姐姐', '孙女', '外孙女']
 
-const getEmoji = (relation?: string): string => {
-  if (!relation) return '🧑'
-  if (maleOld.includes(relation)) return '👴'
-  if (maleMiddle.includes(relation)) return '👨'
-  if (maleYoung.includes(relation)) return '👦'
-  if (femaleOld.includes(relation)) return '👵'
-  if (femaleMiddle.includes(relation)) return '👩'
-  if (femaleYoung.includes(relation)) return '👧'
+const getEmoji = (relation?: string, gender?: number): string => {
+  if (relation) {
+    if (maleOld.includes(relation)) return '👴'
+    if (maleMiddle.includes(relation)) return '👨'
+    if (maleYoung.includes(relation)) return '👦'
+    if (femaleOld.includes(relation)) return '👵'
+    if (femaleMiddle.includes(relation)) return '👩'
+    if (femaleYoung.includes(relation)) return '👧'
+  }
+  if (gender === 1) return '👨'
+  if (gender === 2) return '👩'
   return '🧑'
 }
 
@@ -220,22 +234,20 @@ const onSearchInput = (e: any) => {
   }
   searchTimer = setTimeout(() => {
     doSearch(keyword.value.trim())
-  }, 400)
+  }, 350)
 }
 
 const onSearchConfirm = () => {
   if (searchTimer) clearTimeout(searchTimer)
   const q = keyword.value.trim()
-  if (q) {
-    doSearch(q)
-  }
+  if (q) doSearch(q)
 }
 
 const doSearch = async (q: string) => {
   try {
     const results = await familyStore.searchMembers(q)
     searchResults.value = results || []
-  } catch (e) {
+  } catch {
     searchResults.value = []
   }
 }
@@ -255,14 +267,37 @@ const goAddMember = () => {
   uni.navigateTo({ url: '/pages/member/add-member' })
 }
 
+const handleShareInvite = () => {
+  const code = inviteCode.value
+  if (!code) {
+    uni.showToast({ title: '暂无邀请码，请稍后重试', icon: 'none' })
+    return
+  }
+  const shareText = buildInviteShareText(familyName.value, code)
+  uni.showModal({
+    title: `邀请亲友加入「${familyName.value}」`,
+    content: `家族邀请码：${code}\n\n点复制后直接发到家族微信群，亲友点链接即可认领自己或补充家人，系统会自动按关系排辈分！`,
+    confirmText: '复制邀请链接',
+    confirmColor: '#2D8B4E',
+    success: (res) => {
+      if (res.confirm) {
+        uni.setClipboardData({
+          data: shareText,
+          success: () => uni.showToast({ title: '邀请链接已复制，快去发微信群吧', icon: 'none', duration: 2200 })
+        })
+      }
+    }
+  })
+}
+
 const handleCreateFamily = async () => {
-  // 弹出输入框让用户自定义家族名
   const nameRes: any = await new Promise((resolve) => {
     uni.showModal({
       title: '创建家族',
       editable: true,
-      placeholderText: '请输入家族名称，如：胡氏家族',
+      placeholderText: '请输入家族名称，如：张氏家族',
       content: '',
+      confirmColor: '#2D8B4E',
       success: resolve
     })
   })
@@ -271,54 +306,56 @@ const handleCreateFamily = async () => {
   const inputName = nameRes.content.trim()
   uni.showLoading({ title: '创建中...', mask: true })
   try {
-    const coFamily = uniCloud.importObject('co-family')
-    const res = await coFamily.createFamily({ familyName: inputName })
-    if (res && res.code === 0 && res.data) {
-	      console.log('创建家族成功:', res)
-      const familyId = res.data.familyId
-      uni.setStorageSync('currentFamilyId', familyId)
-
-      // 更新 userInfo 中的 familyIds
-      const userInfo = uni.getStorageSync('userInfo') || {}
-      userInfo.familyIds = [familyId]
-      userInfo.familyId = familyId
-      userInfo.familyName = inputName
-      uni.setStorageSync('userInfo', userInfo)
-
-      familyName.value = inputName
-      hasFamily.value = true
-      uni.hideLoading()
-      uni.showToast({ title: '创建成功', icon: 'success' })
-
-      // 刷新页面数据
-      await familyStore.fetchFamilyTree()
-    } else {
-      console.error('创建家族失败:', JSON.stringify(res))
-      uni.hideLoading()
-      uni.showToast({ title: res?.msg || res?.message || '创建失败', icon: 'none' })
-    }
-  } catch (error: any) {
-    console.error('创建家族异常:', error)
+    const data = await familyApi.createFamily({ familyName: inputName })
+    await familyStore.switchFamily(data.familyId, data.familyName || inputName)
+    hasFamily.value = true
     uni.hideLoading()
-    uni.showToast({ title: error.message || '创建失败', icon: 'none' })
+    uni.showToast({ title: '创建成功', icon: 'success' })
+  } catch (error: any) {
+    uni.hideLoading()
+    uni.showToast({ title: error?.message || '创建失败', icon: 'none' })
   }
+}
+
+const handleJoinFamily = (presetCode = '') => {
+  const url = presetCode
+    ? `/pages/family-tree/join-family?inviteCode=${encodeURIComponent(presetCode)}`
+    : '/pages/family-tree/join-family'
+  uni.navigateTo({ url })
 }
 
 const checkFamily = () => {
-  const userInfo = uni.getStorageSync('userInfo')
-  const familyIds = userInfo?.familyIds
-  hasFamily.value = Array.isArray(familyIds) && familyIds.length > 0
+  hasFamily.value = !!getCurrentFamilyId()
 }
 
-onMounted(async () => {
+const loadAll = async () => {
   checkFamily()
-  // 从 userInfo 读取家族名（如有）
-  const userInfo = uni.getStorageSync('userInfo')
-  if (userInfo?.familyName) {
-    familyName.value = userInfo.familyName
+  if (hasFamily.value) {
+    await familyStore.fetchFamilyTree()
   }
-  await familyStore.fetchFamilyTree()
+}
+
+onLoad((options: any) => {
+  if (options?.inviteCode) {
+    handleJoinFamily(options.inviteCode)
+  }
 })
+
+onShow(() => {
+  loadAll()
+})
+
+onPullDownRefresh(async () => {
+  await loadAll()
+  uni.stopPullDownRefresh()
+})
+
+onShareAppMessage(() => ({
+  title: `邀请你加入「${familyName.value}」家族树`,
+  path: inviteCode.value
+    ? `/pages/family-tree/family-tree?inviteCode=${inviteCode.value}`
+    : '/pages/family-tree/family-tree'
+}))
 </script>
 
 <style lang="scss" scoped>
@@ -327,13 +364,12 @@ onMounted(async () => {
   background: #F8F6F2;
 }
 
-// Loading
 .loading-wrapper {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  min-height: 80vh;
   padding: 40rpx;
 
   .loading-spinner {
@@ -356,17 +392,17 @@ onMounted(async () => {
   to { transform: rotate(360deg); }
 }
 
-// Empty
 .empty-wrapper {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  padding: 40rpx;
+  min-height: 80vh;
+  padding: 40rpx 60rpx;
+  text-align: center;
 
   .empty-icon {
-    font-size: 80rpx;
+    font-size: 96rpx;
     margin-bottom: 24rpx;
   }
 
@@ -379,112 +415,147 @@ onMounted(async () => {
 
   .empty-desc {
     font-size: 26rpx;
-    color: #999;
+    color: #888;
+    line-height: 1.6;
   }
 
   .create-family-btn {
-    margin-top: 32rpx;
-    padding: 24rpx 80rpx;
+    margin-top: 40rpx;
+    width: 420rpx;
+    height: 92rpx;
     background: #2D8B4E;
-    border-radius: 48rpx;
+    border-radius: 46rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     box-shadow: 0 8rpx 24rpx rgba(45, 139, 78, 0.3);
 
-    &:active { opacity: 0.8; }
+    &:active { opacity: 0.85; }
 
     .create-family-text {
-      font-size: 32rpx;
+      font-size: 30rpx;
       font-weight: 600;
       color: #FFFFFF;
     }
   }
+
+  .join-family-btn {
+    margin-top: 24rpx;
+    width: 420rpx;
+    height: 92rpx;
+    background: #FFFFFF;
+    border: 2rpx solid #2D8B4E;
+    border-radius: 46rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active { opacity: 0.85; }
+
+    .join-family-text {
+      font-size: 30rpx;
+      font-weight: 600;
+      color: #2D8B4E;
+    }
+  }
 }
 
-// Page Content
 .page-content {
-  padding: 40rpx;
+  padding: 28rpx 28rpx 48rpx;
 }
 
-// Header
 .header-card {
   background: linear-gradient(135deg, #2D8B4E, #4CAF50);
-  padding: 40rpx;
+  padding: 36rpx 32rpx;
   border-radius: 24rpx;
-  margin-bottom: 30rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 8rpx 24rpx rgba(45, 139, 78, 0.2);
 
   .header-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16rpx;
   }
 
   .header-title {
-    font-size: 44rpx;
+    font-size: 40rpx;
     font-weight: bold;
     color: #FFFFFF;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .header-add-btn {
-    padding: 12rpx 28rpx;
-    background: rgba(255, 255, 255, 0.25);
-    border-radius: 32rpx;
+  .header-actions {
+    display: flex;
+    gap: 12rpx;
+    flex-shrink: 0;
+  }
 
-    &:active { opacity: 0.7; }
+  .header-pill-btn {
+    padding: 10rpx 22rpx;
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 30rpx;
 
-    .header-add-text {
-      font-size: 26rpx;
+    &.primary {
+      background: rgba(255, 255, 255, 0.92);
+      .header-pill-text {
+        color: #2D8B4E;
+      }
+    }
+
+    &:active { opacity: 0.75; }
+
+    .header-pill-text {
+      font-size: 24rpx;
       color: #FFFFFF;
       font-weight: 600;
     }
   }
 
   .header-subtitle {
-    font-size: 26rpx;
-    color: rgba(255, 255, 255, 0.8);
-    margin-top: 12rpx;
+    font-size: 24rpx;
+    color: rgba(255, 255, 255, 0.88);
+    margin-top: 14rpx;
     display: block;
   }
 }
 
-// Search Bar
 .search-bar {
   margin-bottom: 24rpx;
 
   .search-box {
     display: flex;
     align-items: center;
-    height: 72rpx;
+    height: 76rpx;
     background: #FFFFFF;
-    border-radius: 36rpx;
+    border-radius: 38rpx;
     padding: 0 24rpx;
     gap: 12rpx;
     box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
 
-    .search-icon {
-      font-size: 28rpx;
-      flex-shrink: 0;
-    }
-
-    .search-input {
-      flex: 1;
-      font-size: 28rpx;
-      color: #2C2C2C;
-      height: 72rpx;
-    }
-
-    .search-clear {
-      font-size: 28rpx;
-      color: #999;
-      padding: 8rpx;
-      flex-shrink: 0;
-    }
+    .search-icon { font-size: 28rpx; flex-shrink: 0; }
+    .search-input { flex: 1; font-size: 28rpx; color: #2C2C2C; height: 76rpx; }
+    .search-clear { font-size: 28rpx; color: #999; padding: 8rpx; flex-shrink: 0; }
   }
 }
 
-.search-placeholder {
-  color: #999;
+.search-placeholder { color: #999; }
+
+.no-search-result {
+  background: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 60rpx 24rpx;
+  text-align: center;
+
+  .no-search-text {
+    font-size: 26rpx;
+    color: #999;
+  }
 }
 
-// Generation Section
 .generation-section {
   background: #FFFFFF;
   border-radius: 20rpx;
@@ -498,20 +569,11 @@ onMounted(async () => {
     justify-content: space-between;
     margin-bottom: 20rpx;
 
-    .section-title {
-      font-size: 32rpx;
-      font-weight: bold;
-      color: #2C2C2C;
-    }
-
-    .section-count {
-      font-size: 24rpx;
-      color: #999;
-    }
+    .section-title { font-size: 30rpx; font-weight: bold; color: #2C2C2C; }
+    .section-count { font-size: 24rpx; color: #999; }
   }
 }
 
-// Member Grid
 .member-grid {
   display: flex;
   flex-wrap: wrap;
@@ -521,42 +583,60 @@ onMounted(async () => {
 .member-card {
   display: flex;
   align-items: center;
-  width: 48%;
+  width: calc(50% - 8rpx);
   background: #F8F6F2;
-  padding: 16rpx;
+  padding: 18rpx 16rpx;
   border-radius: 16rpx;
 
-  &:active {
-    opacity: 0.7;
-  }
+  &:active { opacity: 0.75; }
 
   .card-avatar {
-    width: 64rpx;
-    height: 64rpx;
+    width: 68rpx;
+    height: 68rpx;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 
-    .avatar-emoji {
-      font-size: 32rpx;
-    }
+    .avatar-emoji { font-size: 34rpx; }
+  }
+
+  .card-text-wrap {
+    margin-left: 14rpx;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
   }
 
   .card-name {
-    margin-left: 12rpx;
-    font-size: 26rpx;
+    font-size: 28rpx;
     font-weight: 600;
     color: #2C2C2C;
-    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .self-tag {
+    flex-shrink: 0;
+    font-size: 18rpx;
+    color: #FFFFFF;
+    background: #2D8B4E;
+    padding: 2rpx 10rpx;
+    border-radius: 10rpx;
   }
 
   .card-relation {
-    margin-left: 12rpx;
     font-size: 22rpx;
     color: #2D8B4E;
     display: block;
+    margin-top: 2rpx;
   }
 }
 </style>

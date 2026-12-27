@@ -1,3 +1,5 @@
+import { getCurrentFamilyId } from '@/api/family'
+
 interface ApiResponse<T = any> {
   code: number
   msg: string
@@ -42,10 +44,10 @@ export async function getConversations(): Promise<ApiResponse<Conversation[]>> {
       const conversations = (res.data?.list || []).map((c: any) => ({
         _id: c._id,
         type: c.type || 'private',
-        name: c.name || '',
+        name: c.name || '未命名会话',
         avatar: c.avatar || '',
         members: (c.members || []).map((m: any) => m.userId || m),
-        lastMessage: c.lastMessage?.content || '',
+        lastMessage: c.lastMessage?.content || '暂无消息',
         lastMessageTime: c.updateTime ? new Date(c.updateTime).toISOString() : '',
         unread: c.unreadCount || 0
       }))
@@ -76,7 +78,7 @@ export async function getMessages(params: {
         type: m.type || 'text',
         content: m.content || '',
         senderId: m.senderId || '',
-        senderName: m.senderName || '',
+        senderName: m.senderName || '家族成员',
         senderAvatar: m.senderAvatar || '',
         createTime: m.createTime ? new Date(m.createTime).toISOString() : ''
       }))
@@ -105,12 +107,31 @@ export async function sendMessage(params: {
   }
 }
 
+export async function getOrCreatePrivateChat(targetUserId: string): Promise<ApiResponse<{ conversationId: string; name: string; avatar: string }>> {
+  try {
+    const result = await getCloudObject().getOrCreatePrivateChat(targetUserId)
+    const res = handleResult<{ conversationId: string; name: string; avatar: string }>(result)
+    if (res.code === 0) {
+      return { code: 0, msg: 'success', data: res.data }
+    }
+    return { code: res.code, msg: res.msg, data: null as any }
+  } catch (error: any) {
+    return { code: -1, msg: error.errMsg || '发起私聊失败', data: null as any }
+  }
+}
+
 export async function createGroupChat(params: {
   name: string
-  memberIds: string[]
+  memberIds?: string[]
+  familyId?: string
 }): Promise<ApiResponse<{ conversationId: string }>> {
   try {
-    const result = await getCloudObject().createGroupChat(params)
+    const familyId = params.familyId || getCurrentFamilyId()
+    const result = await getCloudObject().createGroupChat({
+      familyId,
+      name: params.name,
+      memberIds: params.memberIds || []
+    })
     const res = handleResult<{ conversationId: string }>(result)
     if (res.code === 0) {
       return { code: 0, msg: 'success', data: { conversationId: res.data?.conversationId || '' } }

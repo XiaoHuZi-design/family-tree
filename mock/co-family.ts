@@ -1,7 +1,21 @@
 import { mockMembers, MockMember } from './data'
 import { mockDelay } from '@/utils/mock-config'
 
-let members = [...mockMembers]
+let members: MockMember[] = [...mockMembers]
+let families = [
+  {
+    _id: 'f1',
+    id: 'f1',
+    familyName: '张氏家族',
+    description: '世代相传，家风永续',
+    coverImage: '',
+    inviteCode: 'ZHANG8',
+    ownerId: 'm1',
+    memberCount: mockMembers.length,
+    role: 'admin',
+    isOwner: false
+  }
+]
 
 function buildTree(): any[] {
   const map: Record<string, any> = {}
@@ -21,9 +35,83 @@ function buildTree(): any[] {
 }
 
 export default {
+  async createFamily(data: any) {
+    await mockDelay()
+    const id = 'f_' + Date.now()
+    const inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase()
+    const newFamily = {
+      _id: id,
+      id,
+      familyName: data.familyName || '我的家族',
+      description: data.description || '',
+      coverImage: '',
+      inviteCode,
+      ownerId: 'm6',
+      memberCount: 1,
+      role: 'owner',
+      isOwner: true
+    }
+    families.unshift(newFamily)
+    return { code: 0, msg: 'success', data: { familyId: id, familyName: newFamily.familyName, inviteCode } }
+  },
+
+  async getFamilyDetail(familyId: string) {
+    await mockDelay()
+    const f = families.find(x => x._id === familyId) || families[0]
+    return {
+      code: 0,
+      msg: 'success',
+      data: {
+        ...f,
+        memberCount: members.length,
+        myRole: f.role
+      }
+    }
+  },
+
+  async updateFamily(familyId: string, data: any) {
+    await mockDelay()
+    const f = families.find(x => x._id === familyId)
+    if (!f) return { code: 404, msg: '家族不存在' }
+    if (data.familyName) f.familyName = data.familyName
+    if (data.description !== undefined) f.description = data.description
+    return { code: 0, msg: 'success', data }
+  },
+
+  async regenerateInviteCode(familyId: string) {
+    await mockDelay()
+    const f = families.find(x => x._id === familyId)
+    if (!f) return { code: 404, msg: '家族不存在' }
+    f.inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase()
+    return { code: 0, msg: 'success', data: { inviteCode: f.inviteCode } }
+  },
+
+  async joinFamilyByCode(inviteCode: string) {
+    await mockDelay()
+    const clean = (inviteCode || '').trim().toUpperCase()
+    const f = families.find(x => x.inviteCode === clean)
+    if (!f) return { code: 404, msg: '邀请码无效（Mock 测试码：ZHANG8）' }
+    return { code: 0, msg: '加入家族成功', data: { familyId: f._id, familyName: f.familyName, alreadyJoined: true } }
+  },
+
+  async getMyFamilies() {
+    await mockDelay()
+    return { code: 0, msg: 'success', data: families.map(f => ({ ...f, memberCount: members.length })) }
+  },
+
   async getFamilyTree(familyId: string) {
     await mockDelay()
-    return { code: 0, msg: 'success', data: { tree: buildTree(), total: members.length } }
+    const f = families.find(x => x._id === familyId) || families[0]
+    return {
+      code: 0,
+      msg: 'success',
+      data: {
+        tree: buildTree(),
+        total: members.length,
+        familyName: f?.familyName || '张氏家族',
+        inviteCode: f?.inviteCode || 'ZHANG8'
+      }
+    }
   },
 
   async getMemberDetail(memberId: string) {
@@ -47,8 +135,11 @@ export default {
       wechat: data.contact?.wechat || '',
       homeAddress: data.contact?.homeAddress || '',
       graveAddress: data.contact?.graveAddress || '',
-      graveLocation: null,
-      avatar: '', role: 'member', birthday: null, remark: ''
+      graveLocation: data.contact?.graveLocation || null,
+      avatar: '',
+      role: 'member',
+      birthday: null,
+      remark: data.remark || ''
     }
     members.push(newMember)
     return { code: 0, msg: 'success', data: { memberId: id } }
@@ -80,7 +171,7 @@ export default {
 
   async getContactList(familyId: string) {
     await mockDelay()
-    return { code: 0, msg: 'success', data: { list: members.map(m => ({ id: m._id, ...m })) } }
+    return { code: 0, msg: 'success', data: { list: members.map(m => ({ id: m._id, userId: m._id, ...m })) } }
   },
 
   async deleteMember(memberId: string) {

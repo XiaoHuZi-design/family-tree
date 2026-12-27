@@ -1,6 +1,6 @@
 <template>
   <view class="login-page">
-    <!-- 中间区域：Logo + 品牌信息 -->
+    <!-- 顶部品牌区 -->
     <view class="brand-section">
       <view class="logo-wrapper">
         <text class="tree-icon">🌳</text>
@@ -9,75 +9,94 @@
       <text class="slogan">连接家族，传承记忆</text>
     </view>
 
-    <!-- 底部区域：登录卡片 -->
+    <!-- 底部登录卡片 -->
     <view class="login-section">
-      <!-- 白色圆角卡片容器 -->
+      <view v-if="pendingInviteCode" class="invite-banner">
+        <text class="invite-banner-text">🎉 受邀加入家族（邀请码 {{ pendingInviteCode }}），注册/登录后自动进入</text>
+      </view>
       <view class="login-card">
-        <!-- 微信一键登录按钮 -->
+        <!-- 微信小程序：个人小程序免费自带微信一键登录 -->
         <!-- #ifdef MP-WEIXIN -->
         <button
           class="login-btn wechat-btn"
           :disabled="loginLoading"
-          open-type="getUserInfo"
-          @getuserinfo="handleWechatLogin"
-          @touchstart="handleTouchStart"
-          @touchend="handleTouchEnd"
+          @tap="handleWechatMpLogin"
         >
           <text>{{ loginLoading ? '登录中...' : '微信一键登录' }}</text>
         </button>
+
+        <view class="divider">
+          <view class="divider-line"></view>
+          <text class="divider-text">或使用手机号密码</text>
+          <view class="divider-line"></view>
+        </view>
         <!-- #endif -->
 
-        <!-- 手机号登录按钮 -->
-        <button
-          class="login-btn phone-btn"
-          :disabled="loginLoading"
-          @tap="showPhoneLogin = true"
-          @touchstart="handleTouchStart"
-          @touchend="handleTouchEnd"
-        >
-          <text>手机号登录</text>
-        </button>
+        <!-- 模式切换：登录 / 注册（免短信验证码，安卓 App 与小程序通用） -->
+        <view class="mode-tabs">
+          <view class="mode-tab" :class="{ active: mode === 'login' }" @tap="mode = 'login'">
+            <text class="mode-text">密码登录</text>
+          </view>
+          <view class="mode-tab" :class="{ active: mode === 'register' }" @tap="mode = 'register'">
+            <text class="mode-text">新用户注册</text>
+          </view>
+        </view>
 
-        <!-- 手机号登录表单 -->
-        <view v-if="showPhoneLogin" class="phone-form">
+        <view class="phone-form">
+          <view v-if="mode === 'register'" class="input-row">
+            <input
+              class="form-input"
+              v-model="nickname"
+              placeholder="怎么称呼你（如：张小明，选填）"
+              maxlength="20"
+            />
+          </view>
+
           <view class="input-row">
             <input
-              class="phone-input"
+              class="form-input"
               v-model="phone"
-              placeholder="请输入手机号"
+              placeholder="请输入11位手机号"
               maxlength="11"
               type="number"
             />
           </view>
-          <view class="input-row code-row">
+
+          <view class="input-row">
             <input
-              class="code-input"
-              v-model="code"
-              placeholder="请输入验证码"
-              maxlength="6"
-              type="number"
+              class="form-input"
+              v-model="password"
+              :placeholder="mode === 'register' ? '请设置6位以上登录密码' : '请输入登录密码'"
+              maxlength="32"
+              password
             />
-            <text
-              class="code-btn"
-              :class="{ disabled: counting }"
-              @tap="sendCode"
-            >
-              {{ codeButtonText }}
-            </text>
           </view>
+
+          <view v-if="mode === 'register'" class="input-row">
+            <input
+              class="form-input"
+              v-model="confirmPassword"
+              placeholder="请再次确认密码"
+              maxlength="32"
+              password
+            />
+          </view>
+
           <button
             class="submit-btn"
             :disabled="loginLoading"
-            @tap="handlePhoneLogin"
-            @touchstart="handleTouchStart"
-            @touchend="handleTouchEnd"
+            @tap="handlePasswordSubmit"
           >
-            <text>{{ loginLoading ? '登录中...' : '登录' }}</text>
+            <text>{{ loginLoading ? '请稍候...' : (mode === 'register' ? '立即注册并登录' : '登录') }}</text>
           </button>
+
+          <text class="mode-hint">
+            {{ mode === 'register' ? '注册后安卓 App 与微信小程序通用此账号' : '若在小程序微信登录过，可在「我的」设置密码同步到安卓 App' }}
+          </text>
         </view>
       </view>
 
-      <!-- 隐私协议 -->
+      <!-- 隐私协议勾选 -->
       <view class="agreement-section">
         <view class="custom-checkbox" @tap="toggleAgreement">
           <view class="checkbox-box" :class="{ checked: agreed }">
@@ -95,97 +114,65 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useUserStore } from '@/stores/userStore'
+import { wxLogin } from '@/api/user'
 
-const coUser = uniCloud.importObject('co-user')
+const userStore = useUserStore()
 
-const showPhoneLogin = ref(false)
+const mode = ref<'login' | 'register'>('login')
+const pendingInviteCode = ref(String(uni.getStorageSync('pendingInviteCode') || '').trim().toUpperCase())
+if (pendingInviteCode.value) {
+  // 受邀新亲友默认切到「新用户注册」，减少一次点击
+  mode.value = 'register'
+}
+const nickname = ref('')
 const phone = ref('')
-const code = ref('')
+const password = ref('')
+const confirmPassword = ref('')
 const agreed = ref(false)
-const counting = ref(false)
-const countdown = ref(60)
 const loginLoading = ref(false)
 
-const codeButtonText = ref('获取验证码')
-
-// 按钮触摸效果
-const buttonScale = ref(1)
-
-const handleTouchStart = () => {
-  buttonScale.value = 0.95
-}
-
-const handleTouchEnd = () => {
-  buttonScale.value = 1
-}
-
-const startCountdown = () => {
-  counting.value = true
-  countdown.value = 60
-  codeButtonText.value = `${countdown.value}s`
-
-  const timer = setInterval(() => {
-    countdown.value--
-    codeButtonText.value = `${countdown.value}s`
-
-    if (countdown.value <= 0) {
-      clearInterval(timer)
-      counting.value = false
-      codeButtonText.value = '获取验证码'
-    }
-  }, 1000)
-}
-
-const sendCode = async () => {
-  if (counting.value) return
-
-  if (!/^1[3-9]\d{9}$/.test(phone.value)) {
-    uni.showToast({
-      title: '请输入正确的手机号',
-      icon: 'none'
-    })
-    return
-  }
-
-  try {
-    await coUser.sendSmsCode({ phone: phone.value })
-    uni.showToast({
-      title: '验证码已发送',
-      icon: 'success'
-    })
-    startCountdown()
-  } catch (e: any) {
-    uni.showToast({
-      title: e.message || '发送验证码失败',
-      icon: 'none'
-    })
-  }
-}
-
-const handleWechatLogin = async (e: any) => {
+const ensureAgreed = (onAccepted?: () => void): boolean => {
   if (!agreed.value) {
-    uni.showToast({
-      title: '请先同意用户协议',
-      icon: 'none'
+    uni.showModal({
+      title: '用户协议与隐私政策',
+      content: '请先阅读并同意《用户协议》和《隐私政策》后再登录使用家族树。',
+      confirmText: '同意并继续',
+      confirmColor: '#2D8B4E',
+      success: (res) => {
+        if (res.confirm) {
+          agreed.value = true
+          if (onAccepted) onAccepted()
+        }
+      }
     })
-    return
+    return false
   }
+  return true
+}
 
-  if (e.detail.errMsg !== 'getUserInfo:ok') {
-    return
+const navigateAfterLogin = () => {
+  const code = String(uni.getStorageSync('pendingInviteCode') || '').trim().toUpperCase()
+  if (code) {
+    uni.reLaunch({ url: `/pages/family-tree/join-family?inviteCode=${code}` })
+  } else {
+    uni.switchTab({ url: '/pages/family-tree/family-tree' })
   }
+}
 
-  if (loginLoading.value) return
+const finishLogin = (token: string, userInfo: any, tokenExpired?: number) => {
+  userStore.setLoginData(token, userInfo, tokenExpired)
+  uni.showToast({ title: '登录成功', icon: 'success' })
+  setTimeout(navigateAfterLogin, 400)
+}
+
+const handleWechatMpLogin = async () => {
+  if (!ensureAgreed(() => handleWechatMpLogin()) || loginLoading.value) return
   loginLoading.value = true
 
   try {
-    // 1. 调用 uni.login 获取微信 code
     const loginRes = await new Promise<UniApp.LoginRes>((resolve, reject) => {
-      uni.login({
-        provider: 'weixin',
-        success: resolve,
-        fail: reject
-      })
+      uni.login({ provider: 'weixin', success: resolve, fail: reject })
     })
 
     if (!loginRes.code) {
@@ -193,87 +180,59 @@ const handleWechatLogin = async (e: any) => {
       return
     }
 
-    // 2. 调用云对象 wxLogin
-    const res = await coUser.wxLogin(loginRes.code)
-
-    if (res.token) {
-      // 3. 存储 token（uniCloud 需要 uni_id_token）
-      uni.setStorageSync('uni_id_token', res.token)
-      uni.setStorageSync('uni_id_token_expired', res.tokenExpired)
-      if (res.userInfo) {
-        uni.setStorageSync('userInfo', res.userInfo)
-      }
-
-      uni.showToast({ title: '登录成功', icon: 'success' })
-
-      // 4. 跳转首页
-      setTimeout(() => {
-        uni.switchTab({ url: '/pages/family-tree/family-tree' })
-      }, 500)
+    const res = await wxLogin(loginRes.code)
+    if (res.code === 0 && res.data?.token) {
+      finishLogin(res.data.token, res.data.userInfo, res.data.tokenExpired)
     } else {
-      uni.showToast({ title: res.message || '登录失败', icon: 'none' })
+      uni.showToast({ title: res.msg || '微信登录失败', icon: 'none' })
     }
   } catch (e: any) {
-    uni.showToast({
-      title: e.message || '微信登录失败',
-      icon: 'none'
-    })
+    uni.showToast({ title: e?.message || '微信登录失败', icon: 'none' })
   } finally {
     loginLoading.value = false
   }
 }
 
-const handlePhoneLogin = async () => {
-  if (!agreed.value) {
-    uni.showToast({
-      title: '请先同意用户协议',
-      icon: 'none'
-    })
+const handlePasswordSubmit = async () => {
+  if (!ensureAgreed(() => handlePasswordSubmit()) || loginLoading.value) return
+
+  const cleanPhone = phone.value.trim()
+  if (!/^1[3-9]\d{9}$/.test(cleanPhone)) {
+    uni.showToast({ title: '请输入正确的11位手机号', icon: 'none' })
     return
   }
 
-  if (!/^1[3-9]\d{9}$/.test(phone.value)) {
-    uni.showToast({
-      title: '请输入正确的手机号',
-      icon: 'none'
-    })
+  if (!password.value || password.value.length < 6) {
+    uni.showToast({ title: '密码至少需要 6 位', icon: 'none' })
     return
   }
 
-  if (!code.value || code.value.length !== 6) {
-    uni.showToast({
-      title: '请输入6位验证码',
-      icon: 'none'
-    })
+  if (mode.value === 'register' && password.value !== confirmPassword.value) {
+    uni.showToast({ title: '两次输入的密码不一致', icon: 'none' })
     return
   }
 
-  if (loginLoading.value) return
   loginLoading.value = true
-
   try {
-    const res = await coUser.phoneLogin({ phone: phone.value, code: code.value })
+    const res = mode.value === 'register'
+      ? await userStore.registerWithPassword({
+          phone: cleanPhone,
+          password: password.value,
+          nickname: nickname.value.trim()
+        })
+      : await userStore.loginWithPassword({
+          phone: cleanPhone,
+          password: password.value
+        })
 
-    if (res.token) {
-      uni.setStorageSync('uni_id_token', res.token)
-      uni.setStorageSync('uni_id_token_expired', res.tokenExpired)
-      if (res.userInfo) {
-        uni.setStorageSync('userInfo', res.userInfo)
-      }
-
-      uni.showToast({ title: '登录成功', icon: 'success' })
-
-      setTimeout(() => {
-        uni.switchTab({ url: '/pages/family-tree/family-tree' })
-      }, 500)
+    if (res.code === 0 && res.data?.token) {
+      uni.showToast({ title: mode.value === 'register' ? '注册成功' : '登录成功', icon: 'success' })
+      setTimeout(navigateAfterLogin, 400)
     } else {
-      uni.showToast({ title: res.message || '登录失败', icon: 'none' })
+      uni.showToast({ title: res.msg || '操作失败', icon: 'none', duration: 2500 })
     }
   } catch (e: any) {
-    uni.showToast({
-      title: e.message || '登录失败',
-      icon: 'none'
-    })
+    uni.showToast({ title: e?.message || '网络异常，请重试', icon: 'none' })
   } finally {
     loginLoading.value = false
   }
@@ -284,17 +243,11 @@ const toggleAgreement = () => {
 }
 
 const openAgreement = () => {
-  uni.showToast({
-    title: '用户协议页开发中',
-    icon: 'none'
-  })
+  uni.navigateTo({ url: '/pages/legal/agreement?type=user' })
 }
 
 const openPrivacy = () => {
-  uni.showToast({
-    title: '隐私政策页开发中',
-    icon: 'none'
-  })
+  uni.navigateTo({ url: '/pages/legal/agreement?type=privacy' })
 }
 </script>
 
@@ -305,7 +258,7 @@ const openPrivacy = () => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 60rpx 48rpx 100rpx;
+  padding: calc(96rpx + env(safe-area-inset-top)) 40rpx calc(64rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -313,60 +266,71 @@ const openPrivacy = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  animation: slideInFromTop 0.8s ease-out;
+  animation: slideInFromTop 0.6s ease-out;
 }
 
 .logo-wrapper {
-  margin-bottom: 32rpx;
+  margin-bottom: 20rpx;
 }
 
 .tree-icon {
-  font-size: 120rpx;
+  font-size: 110rpx;
   line-height: 1;
 }
 
 .app-name {
-  font-size: 48rpx;
+  font-size: 46rpx;
   font-weight: bold;
   color: #FFFFFF;
   letter-spacing: 8rpx;
-  margin-bottom: 16rpx;
+  margin-bottom: 12rpx;
 }
 
 .slogan {
-  font-size: 28rpx;
-  color: rgba(255, 255, 255, 0.8);
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.85);
   letter-spacing: 2rpx;
 }
 
 .login-section {
-  animation: slideInFromBottom 0.8s ease-out;
+  animation: slideInFromBottom 0.6s ease-out;
+}
+
+.invite-banner {
+  background: rgba(255, 255, 255, 0.22);
+  border: 2rpx solid rgba(255, 255, 255, 0.45);
+  border-radius: 20rpx;
+  padding: 18rpx 24rpx;
+  margin-bottom: 20rpx;
+  text-align: center;
+
+  .invite-banner-text {
+    font-size: 24rpx;
+    color: #FFFFFF;
+    font-weight: 500;
+  }
 }
 
 .login-card {
   background-color: #FFFFFF;
   border-radius: 32rpx;
-  padding: 48rpx 40rpx;
+  padding: 40rpx 36rpx 36rpx;
   box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
-  margin-bottom: 48rpx;
+  margin-bottom: 32rpx;
 }
 
 .login-btn {
   width: 100%;
-  height: 96rpx;
-  border-radius: 48rpx;
+  height: 92rpx;
+  border-radius: 46rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32rpx;
-  font-weight: 500;
+  font-size: 30rpx;
+  font-weight: 600;
   border: none;
-  margin-bottom: 24rpx;
-  transition: transform 0.15s ease;
-}
 
-.login-btn:last-child {
-  margin-bottom: 0;
+  &::after { border: none; }
 }
 
 .wechat-btn {
@@ -374,76 +338,99 @@ const openPrivacy = () => {
   color: #FFFFFF;
 }
 
-.phone-btn {
-  background-color: #D4A574;
-  color: #FFFFFF;
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin: 28rpx 0 20rpx;
+
+  .divider-line {
+    flex: 1;
+    height: 1rpx;
+    background: #EAE6E0;
+  }
+
+  .divider-text {
+    font-size: 22rpx;
+    color: #999;
+  }
 }
 
-.phone-form {
-  margin-top: 32rpx;
+.mode-tabs {
+  display: flex;
+  background: #F4F2EE;
+  border-radius: 40rpx;
+  padding: 6rpx;
+  margin-bottom: 24rpx;
+
+  .mode-tab {
+    flex: 1;
+    height: 72rpx;
+    border-radius: 36rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    .mode-text {
+      font-size: 28rpx;
+      color: #666;
+    }
+
+    &.active {
+      background: #FFFFFF;
+      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+
+      .mode-text {
+        color: #2D8B4E;
+        font-weight: 600;
+      }
+    }
+  }
 }
 
 .input-row {
-  margin-bottom: 24rpx;
+  margin-bottom: 20rpx;
 }
 
-.phone-input,
-.code-input {
+.form-input {
   width: 100%;
-  height: 96rpx;
+  height: 88rpx;
   background-color: #F8F6F2;
-  border-radius: 48rpx;
+  border-radius: 44rpx;
   padding: 0 32rpx;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: #2C2C2C;
   box-sizing: border-box;
 }
 
-.code-row {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.code-input {
-  flex: 1;
-}
-
-.code-btn {
-  flex-shrink: 0;
-  width: 180rpx;
-  height: 96rpx;
-  background-color: #2D8B4E;
-  color: #FFFFFF;
-  border-radius: 48rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26rpx;
-  transition: opacity 0.3s ease;
-}
-
-.code-btn.disabled {
-  background-color: #CCCCCC;
-}
-
 .submit-btn {
   width: 100%;
-  height: 96rpx;
+  height: 92rpx;
   background-color: #2D8B4E;
   color: #FFFFFF;
-  border-radius: 48rpx;
+  border-radius: 46rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 32rpx;
-  font-weight: 500;
+  font-size: 30rpx;
+  font-weight: 600;
   border: none;
-  margin-top: 16rpx;
+  margin-top: 8rpx;
+
+  &::after { border: none; }
+}
+
+.mode-hint {
+  display: block;
+  text-align: center;
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 18rpx;
+  line-height: 1.5;
 }
 
 .agreement-section {
-  padding: 0 20rpx;
+  padding: 0 12rpx;
 }
 
 .custom-checkbox {
@@ -454,25 +441,24 @@ const openPrivacy = () => {
 }
 
 .checkbox-box {
-  width: 36rpx;
-  height: 36rpx;
-  border: 2rpx solid rgba(255, 255, 255, 0.6);
+  width: 34rpx;
+  height: 34rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.75);
   border-radius: 8rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-right: 12rpx;
-  background-color: rgba(255, 255, 255, 0.1);
-  transition: all 0.3s ease;
-}
+  margin-right: 10rpx;
+  background-color: rgba(255, 255, 255, 0.12);
 
-.checkbox-box.checked {
-  background-color: #FFFFFF;
-  border-color: #FFFFFF;
+  &.checked {
+    background-color: #FFFFFF;
+    border-color: #FFFFFF;
+  }
 }
 
 .check-mark {
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: #2D8B4E;
   font-weight: bold;
   line-height: 1;
@@ -481,7 +467,7 @@ const openPrivacy = () => {
 .agreement-text {
   font-size: 24rpx;
   color: rgba(255, 255, 255, 0.9);
-  margin-right: 8rpx;
+  margin-right: 4rpx;
 }
 
 .agreement-link {
@@ -490,26 +476,13 @@ const openPrivacy = () => {
   text-decoration: underline;
 }
 
-/* 动画定义 */
 @keyframes slideInFromTop {
-  from {
-    opacity: 0;
-    transform: translateY(-60rpx);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(-40rpx); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes slideInFromBottom {
-  from {
-    opacity: 0;
-    transform: translateY(60rpx);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(40rpx); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>

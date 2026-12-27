@@ -1,7 +1,7 @@
 {
     "name" : "家族树",
-    "appid" : "UNI_ABC123",
-    "description" : "家族树社交小程序 - 家族成员管理、联系方式、朋友圈、私聊群聊",
+    "appid" : "__UNI__4CCEBC9",
+    "description" : "家族树社交应用 - 家族成员管理、通讯录、住址与坟位导航、家族朋友圈与群聊",
     "versionName" : "1.0.0",
     "versionCode" : "100",
     "transformPx" : false,
@@ -9,41 +9,68 @@
         "usingComponents" : true,
         "nvueStyleCompiler" : "uni-app",
         "compilerVersion" : 3,
+        "privacy" : {
+            "prompt" : "template",
+            "template" : {
+                "title" : "服务协议和隐私政策"
+            }
+        },
         "splashscreen" : {
             "alwaysShowBeforeRender" : true,
             "waiting" : true,
             "autoclose" : true,
             "delay" : 0
         },
-        "modules" : {},
+        "modules" : {
+            "Camera" : {}
+        },
         "distribute" : {
             "android" : {
+                "minSdkVersion" : 21,
+                "targetSdkVersion" : 34,
+                "abiFilters" : [ "armeabi-v7a", "arm64-v8a" ],
                 "permissions" : [
-                    "<uses-permission android:name=\"android.permission.CHANGE_NETWORK_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.MOUNT_UNMOUNT_FILESYSTEMS\"/>",
-                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
-                    "<uses-permission android:name=\"android.permission.READ_LOGS\"/>",
-                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
-                    "<uses-feature android:name=\"android.hardware.camera.autofocus\"/>",
+                    "<uses-permission android:name=\"android.permission.INTERNET\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
                     "<uses-permission android:name=\"android.permission.CAMERA\"/>",
-                    "<uses-permission android:name=\"android.permission.GET_ACCOUNTS\"/>",
-                    "<uses-permission android:name=\"android.permission.READ_PHONE_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.CHANGE_WIFI_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.WAKE_LOCK\"/>",
-                    "<uses-permission android:name=\"android.permission.FLASHLIGHT\"/>",
-                    "<uses-permission android:name=\"android.permission.WRITE_SETTINGS\"/>"
+                    "<uses-permission android:name=\"android.permission.CALL_PHONE\"/>",
+                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>"
                 ]
             },
-            "ios" : {},
+            "ios" : {
+                "dSYMs" : false,
+                "privacyDescription" : {
+                    "NSCameraUsageDescription" : "用于拍摄头像、发布家族朋友圈照片及发送聊天图片",
+                    "NSPhotoLibraryUsageDescription" : "用于从相册选择头像、发布家族朋友圈照片及发送聊天图片",
+                    "NSPhotoLibraryAddUsageDescription" : "用于保存家族照片到系统相册",
+                    "NSLocationWhenInUseUsageDescription" : "用于选择家庭住址、标注坟位坐标、朋友圈位置及聊天位置分享",
+                    "NSLocationAlwaysAndWhenInUseUsageDescription" : "用于为您提供家庭住址与坟位地图定位导航服务"
+                }
+            },
             "sdkConfigs" : {}
         }
     },
     "quickapp" : {},
+    "h5" : {
+        "title" : "家族树",
+        "router" : {
+            "mode" : "hash",
+            "base" : "./"
+        },
+        "publicPath" : "./",
+        "optimization" : {
+            "treeShaking" : {
+                "enable" : true
+            }
+        }
+    },
     "mp-weixin" : {
         "appid" : "wx0484fcf174e1c96c",
         "setting" : {
-            "urlCheck" : false,
+            "urlCheck" : true,
             "es6" : true,
             "enhance" : true,
             "postcss" : true,
@@ -57,11 +84,12 @@
         "usingComponents" : true,
         "permission" : {
             "scope.userLocation" : {
-                "desc" : "您的位置信息将用于家族成员住址和坟位定位"
+                "desc" : "您的位置信息将用于家族成员住址、坟位定位导航及动态位置标记"
             }
         },
         "requiredPrivateInfos" : [ "chooseLocation", "getLocation" ],
-        "lazyCodeLoading" : "requiredComponents"
+        "lazyCodeLoading" : "requiredComponents",
+        "__usePrivacyCheck__" : true
     },
     "mp-alipay" : {
         "usingComponents" : true

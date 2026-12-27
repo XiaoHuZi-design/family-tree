@@ -14,11 +14,29 @@ export const useChatStore = defineStore('chat', () => {
     return messagesMap.value[currentChat.value] || []
   })
 
+  const syncTabBarBadge = (total: number) => {
+    unreadTotal.value = total
+    try {
+      if (total > 0) {
+        uni.setTabBarBadge({
+          index: 3,
+          text: total > 99 ? '99+' : String(total)
+        })
+      } else {
+        uni.removeTabBarBadge({ index: 3 })
+      }
+    } catch {
+      // 非 TabBar 页面调用时忽略
+    }
+  }
+
   const fetchConversations = async () => {
     try {
       const res = await getConversations()
       if (res.code === 0) {
         conversations.value = res.data
+        const total = (res.data || []).reduce((sum, c) => sum + (c.unread || 0), 0)
+        syncTabBarBadge(total)
       }
     } catch (error) {
       console.error('获取会话列表失败:', error)
@@ -53,35 +71,42 @@ export const useChatStore = defineStore('chat', () => {
     if (!messagesMap.value[conversationId]) {
       messagesMap.value[conversationId] = []
     }
-    messagesMap.value[conversationId].push(message)
+    const exists = messagesMap.value[conversationId].some(m => m._id === message._id)
+    if (!exists) {
+      messagesMap.value[conversationId].push(message)
+    }
   }
 
   const sendNewMessage = async (conversationId: string, type: 'text' | 'image' | 'location', content: string) => {
-    try {
-      const res = await sendMessage({
+    const res = await sendMessage({
+      conversationId,
+      type,
+      content
+    })
+
+    if (res.code === 0) {
+      // 修复原代码 senderId 为空导致自己发的消息显示在左侧的 Bug
+      const userInfo = uni.getStorageSync('userInfo') || {}
+      const newMessage: Message = {
+        _id: res.data.messageId,
         conversationId,
         type,
-        content
-      })
-
-      if (res.code === 0) {
-        const newMessage: Message = {
-          _id: res.data.messageId,
-          conversationId,
-          type,
-          content,
-          senderId: '',
-          senderName: '',
-          senderAvatar: '',
-          createTime: new Date().toISOString()
-        }
-        addMessage(conversationId, newMessage)
-        return newMessage
+        content,
+        senderId: userInfo._id || userInfo.uid || '',
+        senderName: userInfo.nickname || '我',
+        senderAvatar: userInfo.avatar || '',
+        createTime: new Date().toISOString()
       }
-    } catch (error) {
-      console.error('发送消息失败:', error)
-      throw error
+      addMessage(conversationId, newMessage)
+
+      const conv = conversations.value.find(c => c._id === conversationId)
+      if (conv) {
+        conv.lastMessage = type === 'text' ? content : (type === 'image' ? '[图片]' : '[位置]')
+        conv.lastMessageTime = newMessage.createTime
+      }
+      return newMessage
     }
+    throw new Error(res.msg || '发送失败')
   }
 
   const setCurrentChat = (chatId: string) => {
@@ -96,7 +121,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const res = await getUnreadCount()
       if (res.code === 0) {
-        unreadTotal.value = res.data.total
+        syncTabBarBadge(res.data.total)
       }
     } catch (error) {
       console.error('获取未读数失败:', error)

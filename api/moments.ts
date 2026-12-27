@@ -1,16 +1,26 @@
+import { getCurrentFamilyId } from '@/api/family'
+
 interface ApiResponse<T = any> {
   code: number
   msg: string
   data: T
 }
 
-interface MomentAuthor {
+export interface MomentAuthor {
   _id: string
   nickname: string
   avatar: string
 }
 
-interface Moment {
+export interface MomentComment {
+  _id: string
+  authorId: string
+  authorName: string
+  content: string
+  createTime?: number
+}
+
+export interface Moment {
   _id: string
   author: MomentAuthor
   content: string
@@ -18,6 +28,7 @@ interface Moment {
   location?: string
   likes: number
   comments: number
+  commentList: MomentComment[]
   isLiked: boolean
   createTime: string
 }
@@ -42,32 +53,26 @@ function getCloudObject() {
   return uniCloud.importObject('co-moments')
 }
 
-function getFamilyId(): string {
-  const userInfo = uni.getStorageSync('userInfo')
-  if (userInfo?.familyId) return userInfo.familyId
-  const familyIds = userInfo?.familyIds
-  if (Array.isArray(familyIds) && familyIds.length > 0) return familyIds[0]
-  return uni.getStorageSync('currentFamilyId') || ''
-}
-
 function handleResult(result: any) {
   return result || { code: -1, msg: '请求失败' }
 }
 
-export async function getMoments(params: GetMomentsParams = {}): Promise<ApiResponse<{ list: Moment[] }>> {
+export async function getMoments(
+  params: GetMomentsParams = {}
+): Promise<ApiResponse<{ list: Moment[]; total: number; hasMore: boolean }>> {
   try {
-    const familyId = getFamilyId()
-    if (!familyId) return { code: 0, msg: 'success', data: { list: [] } }
+    const familyId = getCurrentFamilyId()
+    if (!familyId) return { code: 0, msg: 'success', data: { list: [], total: 0, hasMore: false } }
 
     const result = await getCloudObject().getMoments(familyId, params.page || 1, params.pageSize || 20)
     const res = handleResult(result)
 
     if (res.code === 0) {
-      const list = (res.data?.list || []).map((m: any) => ({
+      const list: Moment[] = (res.data?.list || []).map((m: any) => ({
         _id: m._id,
         author: {
           _id: m.authorId || '',
-          nickname: m.author?.nickname || '',
+          nickname: m.author?.nickname || '家族成员',
           avatar: m.author?.avatar || ''
         },
         content: m.content || '',
@@ -75,21 +80,30 @@ export async function getMoments(params: GetMomentsParams = {}): Promise<ApiResp
         location: m.location || '',
         likes: m.likeCount || 0,
         comments: m.commentCount || 0,
+        commentList: Array.isArray(m.commentList) ? m.commentList : [],
         isLiked: m.isLiked || false,
         createTime: m.createTime ? new Date(m.createTime).toISOString() : ''
       }))
-      return { code: 0, msg: 'success', data: { list } }
+      return {
+        code: 0,
+        msg: 'success',
+        data: {
+          list,
+          total: res.data?.total ?? list.length,
+          hasMore: !!res.data?.hasMore
+        }
+      }
     }
-    return { code: res.code, msg: res.msg, data: { list: [] } }
+    return { code: res.code, msg: res.msg, data: { list: [], total: 0, hasMore: false } }
   } catch (error: any) {
-    return { code: -1, msg: error.errMsg || '获取朋友圈失败', data: { list: [] } }
+    return { code: -1, msg: error.errMsg || error.message || '获取朋友圈失败', data: { list: [], total: 0, hasMore: false } }
   }
 }
 
 export async function publishMoment(params: PublishMomentParams): Promise<ApiResponse<{ momentId: string }>> {
   try {
-    const familyId = getFamilyId()
-    if (!familyId) return { code: -1, msg: '未加入家族', data: null as any }
+    const familyId = getCurrentFamilyId()
+    if (!familyId) return { code: -1, msg: '请先创建或加入家族', data: null as any }
 
     const result = await getCloudObject().publishMoment({
       familyId,
@@ -104,7 +118,7 @@ export async function publishMoment(params: PublishMomentParams): Promise<ApiRes
     }
     return { code: res.code, msg: res.msg, data: null as any }
   } catch (error: any) {
-    return { code: -1, msg: error.errMsg || '发布失败', data: null as any }
+    return { code: -1, msg: error.errMsg || error.message || '发布失败', data: null as any }
   }
 }
 
@@ -139,7 +153,16 @@ export async function deleteMoment(momentId: string): Promise<ApiResponse<null>>
   }
 }
 
-export async function getMomentComments(momentId: string, page: number = 1, pageSize: number = 20): Promise<ApiResponse<{ list: any[] }>> {
+export async function reportMoment(momentId: string, reason: string): Promise<ApiResponse<null>> {
+  try {
+    const result = await getCloudObject().reportMoment({ momentId, reason })
+    return handleResult(result)
+  } catch (error: any) {
+    return { code: -1, msg: error.errMsg || '举报失败', data: null }
+  }
+}
+
+export async function getMomentComments(momentId: string): Promise<ApiResponse<{ list: MomentComment[] }>> {
   try {
     const result = await getCloudObject().getMomentDetail(momentId)
     const res = handleResult(result)
@@ -149,32 +172,5 @@ export async function getMomentComments(momentId: string, page: number = 1, page
     return { code: res.code, msg: res.msg, data: { list: [] } }
   } catch (error: any) {
     return { code: -1, msg: error.errMsg || '获取评论失败', data: { list: [] } }
-  }
-}
-
-export async function getMomentById(momentId: string): Promise<ApiResponse<Moment>> {
-  try {
-    const result = await getCloudObject().getMomentDetail(momentId)
-    const res = handleResult(result)
-    if (res.code === 0) {
-      const m = res.data?.moment
-      return {
-        code: 0, msg: 'success',
-        data: m ? {
-          _id: m._id,
-          author: { _id: m.authorId, nickname: m.author?.nickname || '', avatar: m.author?.avatar || '' },
-          content: m.content,
-          images: m.images || [],
-          location: m.location,
-          likes: m.likeCount || 0,
-          comments: m.commentCount || 0,
-          isLiked: m.isLiked || false,
-          createTime: m.createTime ? new Date(m.createTime).toISOString() : ''
-        } : null as any
-      }
-    }
-    return { code: res.code, msg: res.msg, data: null as any }
-  } catch (error: any) {
-    return { code: -1, msg: error.errMsg || '获取动态失败', data: null as any }
   }
 }

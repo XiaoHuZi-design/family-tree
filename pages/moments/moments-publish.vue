@@ -1,48 +1,39 @@
 <template>
   <view class="publish-container">
-    <view class="nav-header">
-      <text class="cancel-btn" @tap="handleCancel">取消</text>
-      <text class="title">发布动态</text>
-      <view class="publish-btn" :class="{ active: canPublish }" @tap="handlePublish">
-        <text class="btn-text">发布</text>
-      </view>
-    </view>
-
     <view class="main-content">
       <view class="input-card">
         <textarea
           class="content-input"
           v-model="content"
-          placeholder="分享家族的故事..."
+          placeholder="分享家族的故事、聚会合影或美好瞬间..."
           :maxlength="500"
           auto-height
         ></textarea>
-        <text class="char-count">{{ content.length }}/500</text>
+        <text class="char-count" :class="{ 'near-limit': content.length >= 450, 'at-limit': content.length >= 500 }">
+          {{ content.length }}/500
+        </text>
       </view>
 
       <view class="images-section">
         <view class="section-title">
           <text class="title-text">添加图片</text>
-          <text class="title-hint">最多9张</text>
+          <text class="title-hint">{{ images.length }}/9 张</text>
         </view>
         <view class="images-grid">
           <view class="image-item" v-for="(img, index) in images" :key="index">
             <image
-              v-if="!img.isPlaceholder"
               class="image-real"
               :src="img.url"
               mode="aspectFill"
+              @tap="previewSelected(index)"
             />
-            <view v-else class="image-placeholder" :style="{background: img.gradient}">
-              <text class="image-num">{{ index + 1 }}</text>
-            </view>
-            <view class="delete-btn" @tap="deleteImage(index)">
+            <view class="delete-btn" @tap.stop="deleteImage(index)">
               <text class="delete-icon">×</text>
             </view>
           </view>
           <view class="add-image-btn" v-if="images.length < 9" @tap="chooseImage">
             <text class="add-icon">+</text>
-            <text class="add-text">添加</text>
+            <text class="add-text">选择照片</text>
           </view>
         </view>
       </view>
@@ -51,10 +42,11 @@
         <view class="location-cell">
           <view class="location-left">
             <text class="location-icon">📍</text>
-            <text class="location-label">添加位置</text>
+            <text class="location-label">所在位置</text>
           </view>
           <view class="location-right">
             <text class="location-value" v-if="location">{{ location }}</text>
+            <text class="location-placeholder" v-else>点击选择</text>
             <text class="arrow-icon">›</text>
           </view>
         </view>
@@ -64,11 +56,10 @@
         <view class="option-cell">
           <view class="option-left">
             <text class="option-icon">👁</text>
-            <text class="option-label">谁可以看</text>
+            <text class="option-label">可见范围</text>
           </view>
           <view class="option-right">
-            <text class="option-value">家族成员</text>
-            <text class="arrow-icon">›</text>
+            <text class="option-value">仅本家族成员可见</text>
           </view>
         </view>
       </view>
@@ -76,7 +67,7 @@
 
     <view class="bottom-action">
       <view class="submit-btn" :class="{ active: canPublish }" @tap="handlePublish">
-        <text class="submit-text">发布动态</text>
+        <text class="submit-text">{{ publishing ? '发布中...' : '发布动态' }}</text>
       </view>
     </view>
   </view>
@@ -84,12 +75,11 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { publishMoment } from '@/api/moments.ts'
+import { publishMoment } from '@/api/moments'
+import { chooseMapLocation } from '@/utils/map-helper'
 
 interface ImageItem {
   url: string
-  isPlaceholder: boolean
-  gradient: string
 }
 
 const content = ref('')
@@ -97,21 +87,9 @@ const images = ref<ImageItem[]>([])
 const location = ref('')
 const publishing = ref(false)
 
-const canPublish = computed(() => {
-  return (content.value.trim().length > 0 || images.value.length > 0) && !publishing.value
-})
-
-const gradients = [
-  'linear-gradient(135deg, #43e97b, #38f9d7)',
-  'linear-gradient(135deg, #fa709a, #fee140)',
-  'linear-gradient(135deg, #a18cd1, #fbc2eb)',
-  'linear-gradient(135deg, #667eea, #764ba2)',
-  'linear-gradient(135deg, #4facfe, #00f2fe)',
-  'linear-gradient(135deg, #f093fb, #f5576c)',
-  'linear-gradient(135deg, #30cfd0, #330867)',
-  'linear-gradient(135deg, #ffecd2, #fcb69f)',
-  'linear-gradient(135deg, #2D8B4E, #4CAF50)'
-]
+const canPublish = computed(() =>
+  (content.value.trim().length > 0 || images.value.length > 0) && !publishing.value
+)
 
 const chooseImage = () => {
   uni.chooseImage({
@@ -119,14 +97,18 @@ const chooseImage = () => {
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
-      for (const tempPath of res.tempFilePaths) {
-        images.value.push({
-          url: tempPath,
-          isPlaceholder: true,
-          gradient: gradients[images.value.length % gradients.length]
-        })
+      const paths = Array.isArray(res.tempFilePaths) ? res.tempFilePaths : [res.tempFilePaths]
+      for (const tempPath of paths) {
+        images.value.push({ url: tempPath })
       }
     }
+  })
+}
+
+const previewSelected = (index: number) => {
+  uni.previewImage({
+    urls: images.value.map(i => i.url),
+    current: index
   })
 }
 
@@ -136,84 +118,58 @@ const deleteImage = (index: number) => {
 
 const toggleLocation = () => {
   if (location.value) {
-    location.value = ''
-  } else {
-    uni.chooseLocation({
+    uni.showActionSheet({
+      itemList: ['重新选择位置', '清除位置'],
       success: (res) => {
-        location.value = res.name || res.address || '未知位置'
-      },
-      fail: () => {
-        uni.showToast({ title: '无法获取位置', icon: 'none' })
+        if (res.tapIndex === 0) pickLocation()
+        else location.value = ''
       }
     })
+  } else {
+    pickLocation()
   }
 }
 
-const handleCancel = () => {
-  if (content.value.trim() || images.value.length > 0) {
-    uni.showModal({
-      title: '提示',
-      content: '确定要放弃编辑吗？',
-      confirmText: '确定',
-      cancelText: '继续编辑',
-      confirmColor: '#2D8B4E',
-      success: (res) => {
-        if (res.confirm) { uni.navigateBack() }
-      }
-    })
-  } else {
-    uni.navigateBack()
+const pickLocation = async () => {
+  const res = await chooseMapLocation('请输入当前所在城市或地点')
+  if (res) {
+    location.value = res.name || res.address || ''
   }
+}
+
+const resolveFileUrl = async (fileID: string): Promise<string> => {
+  if (!fileID.startsWith('cloud://') || !uniCloud.getTempFileURL) {
+    return fileID
+  }
+  return new Promise((resolve) => {
+    uniCloud.getTempFileURL({
+      fileList: [fileID],
+      success: (res: any) => resolve(res?.fileList?.[0]?.tempFileURL || fileID),
+      fail: () => resolve(fileID)
+    })
+  })
 }
 
 const uploadImages = async (): Promise<string[]> => {
   const uploadedUrls: string[] = []
   for (const img of images.value) {
-    if (!img.isPlaceholder && !img.url.startsWith('http') && !img.url.startsWith('cloud://')) {
-      try {
-        const uploadRes: any = await new Promise((resolve, reject) => {
-          uniCloud.uploadFile({
-            filePath: img.url,
-            cloudPath: `moments/${Date.now()}_${Math.random().toString(36).substr(2, 9)}.jpg`,
-            success: (res: any) => {
-              // 统一转真实 URL（cloud:// → https）
-              if (res.fileID?.startsWith('cloud://')) {
-                uniCloud.getFileURL({
-                  fileID: res.fileID,
-                  success: (urlRes: any) => resolve(urlRes.fileID),
-                  fail: () => resolve(res.fileID)
-                })
-              } else {
-                resolve(res.fileID)
-              }
-            },
-            fail: (err: any) => reject(err)
-          })
-        })
-        uploadedUrls.push(uploadRes)
-      } catch (error) {
-        console.error('Image upload failed:', error)
-        uni.showToast({ title: '图片上传失败', icon: 'none' })
-      }
-    } else if (img.url.startsWith('http') || img.url.startsWith('cloud://')) {
-      // cloud:// 需要先转换
-      if (img.url.startsWith('cloud://')) {
-        try {
-          const realUrl: any = await new Promise((resolve, reject) => {
-            uniCloud.getFileURL({
-              fileID: img.url,
-              success: (res: any) => resolve(res.fileID),
-              fail: () => resolve(img.url)
-            })
-          })
-          uploadedUrls.push(realUrl)
-        } catch {
-          uploadedUrls.push(img.url)
-        }
-      } else {
-        uploadedUrls.push(img.url)
-      }
+    if (img.url.startsWith('http://') || img.url.startsWith('https://')) {
+      uploadedUrls.push(img.url)
+      continue
     }
+    if (img.url.startsWith('cloud://')) {
+      uploadedUrls.push(await resolveFileUrl(img.url))
+      continue
+    }
+    const fileID: string = await new Promise((resolve, reject) => {
+      uniCloud.uploadFile({
+        filePath: img.url,
+        cloudPath: `moments/${Date.now()}_${Math.random().toString(36).slice(2, 10)}.jpg`,
+        success: (res: any) => resolve(res.fileID),
+        fail: (err: any) => reject(err)
+      })
+    })
+    uploadedUrls.push(await resolveFileUrl(fileID))
   }
   return uploadedUrls
 }
@@ -237,15 +193,14 @@ const handlePublish = async () => {
 
     if (res.code === 0) {
       uni.showToast({ title: '发布成功', icon: 'success' })
-      setTimeout(() => { uni.navigateBack() }, 1500)
+      setTimeout(() => uni.navigateBack(), 800)
     } else {
-      console.error('发布动态失败:', JSON.stringify(res))
       uni.showToast({ title: res.msg || '发布失败', icon: 'none' })
     }
   } catch (error: any) {
     console.error('发布动态异常:', error)
     uni.hideLoading()
-    uni.showToast({ title: error?.message || '发布失败，请重试', icon: 'none' })
+    uni.showToast({ title: error?.message || error?.errMsg || '图片上传或发布失败', icon: 'none' })
   } finally {
     publishing.value = false
   }
@@ -258,40 +213,6 @@ const handlePublish = async () => {
   background: #F8F6F2;
 }
 
-.nav-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 24rpx 32rpx;
-  background: #FFFFFF;
-  border-bottom: 1rpx solid #EAE6E0;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-
-  .cancel-btn {
-    font-size: 30rpx;
-    color: #999;
-    padding: 8rpx 16rpx;
-  }
-
-  .title { font-size: 36rpx; font-weight: 600; color: #2C2C2C; }
-
-  .publish-btn {
-    padding: 12rpx 32rpx;
-    border-radius: 32rpx;
-    background: #F0EDE8;
-    transition: all 0.2s ease;
-
-    &.active {
-      background: #2D8B4E;
-      .btn-text { color: #FFFFFF; }
-    }
-  }
-
-  .btn-text { font-size: 28rpx; font-weight: 500; color: #999; }
-}
-
 .main-content {
   padding: 24rpx;
   padding-bottom: 180rpx;
@@ -300,15 +221,15 @@ const handlePublish = async () => {
 .input-card {
   background: #FFFFFF;
   border-radius: 24rpx;
-  padding: 32rpx;
+  padding: 32rpx 32rpx 56rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
   position: relative;
 
   .content-input {
     width: 100%;
-    min-height: 240rpx;
-    font-size: 32rpx;
+    min-height: 220rpx;
+    font-size: 30rpx;
     color: #2C2C2C;
     line-height: 1.8;
     caret-color: #2D8B4E;
@@ -316,7 +237,7 @@ const handlePublish = async () => {
 
   .char-count {
     position: absolute;
-    bottom: 24rpx;
+    bottom: 20rpx;
     right: 32rpx;
     font-size: 24rpx;
     color: #999;
@@ -329,16 +250,16 @@ const handlePublish = async () => {
 .images-section {
   background: #FFFFFF;
   border-radius: 24rpx;
-  padding: 32rpx;
+  padding: 28rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
 }
 
 .section-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24rpx;
+  margin-bottom: 20rpx;
 
   .title-text { font-size: 30rpx; font-weight: 500; color: #2C2C2C; }
   .title-hint { font-size: 24rpx; color: #999; }
@@ -360,21 +281,10 @@ const handlePublish = async () => {
     border-radius: 16rpx;
   }
 
-  .image-placeholder {
-    width: 100%;
-    height: 100%;
-    border-radius: 16rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    .image-num { font-size: 48rpx; font-weight: bold; color: rgba(255,255,255,0.7); }
-  }
-
   .delete-btn {
     position: absolute;
-    top: -8rpx;
-    right: -8rpx;
+    top: -10rpx;
+    right: -10rpx;
     width: 44rpx;
     height: 44rpx;
     background: #FFFFFF;
@@ -382,9 +292,9 @@ const handlePublish = async () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.15);
+    box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.15);
 
-    .delete-icon { font-size: 36rpx; font-weight: 300; color: #E74C3C; }
+    .delete-icon { font-size: 34rpx; font-weight: 400; color: #E74C3C; line-height: 1; }
   }
 }
 
@@ -398,15 +308,10 @@ const handlePublish = async () => {
   justify-content: center;
   background: #F8F6F2;
   gap: 8rpx;
-  transition: all 0.2s ease;
 
-  &:active {
-    background: #EEEBE6;
-    border-color: #B8B0A4;
-    transform: scale(0.97);
-  }
+  &:active { background: #EEEBE6; }
 
-  .add-icon { font-size: 56rpx; font-weight: 300; color: #B0A89A; }
+  .add-icon { font-size: 52rpx; font-weight: 300; color: #B0A89A; line-height: 1; }
   .add-text { font-size: 24rpx; color: #B0A89A; }
 }
 
@@ -414,7 +319,7 @@ const handlePublish = async () => {
   background: #FFFFFF;
   border-radius: 24rpx;
   margin-bottom: 24rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
   overflow: hidden;
 }
 
@@ -422,7 +327,7 @@ const handlePublish = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 32rpx;
+  padding: 30rpx 32rpx;
 
   &:active { background: #FAFAF8; }
 }
@@ -430,19 +335,28 @@ const handlePublish = async () => {
 .location-left, .option-left {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 14rpx;
 
-  .location-icon, .option-icon { font-size: 32rpx; }
-  .location-label, .option-label { font-size: 30rpx; color: #2C2C2C; }
+  .location-icon, .option-icon { font-size: 30rpx; }
+  .location-label, .option-label { font-size: 28rpx; color: #2C2C2C; }
 }
 
 .location-right, .option-right {
   display: flex;
   align-items: center;
   gap: 8rpx;
+  max-width: 60%;
 
-  .location-value, .option-value { font-size: 28rpx; color: #999; }
-  .arrow-icon { font-size: 36rpx; color: #CCC; }
+  .location-value, .option-value {
+    font-size: 26rpx;
+    color: #2D8B4E;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .location-placeholder { font-size: 26rpx; color: #999; }
+  .arrow-icon { font-size: 34rpx; color: #CCC; }
 }
 
 .bottom-action {

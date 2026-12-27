@@ -5,11 +5,10 @@
         <text class="search-icon">🔍</text>
         <input
           class="search-input"
-          placeholder="搜索成员姓名"
+          placeholder="搜索成员姓名或手机号"
           placeholder-class="placeholder"
           :value="keyword"
           @input="onSearchInput"
-          @confirm="onSearchConfirm"
           confirm-type="search"
         />
         <text v-if="keyword" class="clear-icon" @tap="clearSearch">✕</text>
@@ -31,13 +30,13 @@
     <!-- Alphabet Index + Contact Cards -->
     <view v-else class="contact-body">
       <scroll-view class="contact-scroll" scroll-y :scroll-into-view="scrollTarget" scroll-with-animation>
-        <view v-for="group in alphaGroups" :key="group.letter" :id="'alpha-' + group.letter">
+        <view v-for="group in alphaGroups" :key="group.letter" :id="getGroupAnchorId(group.letter)">
           <view class="alpha-header">
             <text class="alpha-letter">{{ group.letter }}</text>
           </view>
           <view v-for="m in group.members" :key="m._id" class="contact-card" @tap="goDetail(m)">
             <view class="card-top">
-              <view class="c-avatar" :style="{background: getAvatarBg(m.generation)}">
+              <view class="c-avatar" :style="{ background: getAvatarBg(m.generation) }">
                 <text class="c-emoji">{{ getEmoji(m.gender) }}</text>
               </view>
               <view class="c-main">
@@ -59,14 +58,18 @@
                 </view>
               </view>
             </view>
-            <view v-if="m.phone || m.graveLocation" class="card-actions">
-              <view v-if="m.phone" class="action-btn action-msg" @tap.stop="sendMessage(m)">
+            <view v-if="m.phone || m.userId || m.graveLocation" class="card-actions">
+              <view v-if="m.phone" class="action-btn action-call" @tap.stop="callMember(m)">
+                <text class="action-icon">📞</text>
+                <text class="action-label">拨打电话</text>
+              </view>
+              <view v-if="m.userId && m.userId !== currentUserId" class="action-btn action-msg" @tap.stop="startChat(m)">
                 <text class="action-icon">💬</text>
-                <text class="action-label">发送消息</text>
+                <text class="action-label">发消息</text>
               </view>
               <view v-if="m.graveLocation" class="action-btn action-loc" @tap.stop="openLocation(m)">
                 <text class="action-icon">📍</text>
-                <text class="action-label">查看位置</text>
+                <text class="action-label">坟位导航</text>
               </view>
             </view>
           </view>
@@ -93,12 +96,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { ref, computed } from 'vue'
+import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import familyApi from '@/api/family'
+import { getOrCreatePrivateChat } from '@/api/chat'
+import { openMapLocation } from '@/utils/map-helper'
 
 interface ContactMember {
   _id: string
+  userId?: string
   name: string
   generation: number
   relation?: string
@@ -106,7 +112,7 @@ interface ContactMember {
   wechat?: string
   homeAddress?: string
   graveAddress?: string
-  graveLocation?: { latitude: number; longitude: number }
+  graveLocation?: { latitude: number; longitude: number } | null
   gender?: number
   pinyin: string
 }
@@ -117,20 +123,15 @@ const allMembers = ref<ContactMember[]>([])
 const currentLetter = ref('')
 const scrollTarget = ref('')
 
-// 简易拼音首字母映射
-const pinyinMap: Record<string, string> = {
-  'A':'阿','B':'八','C':'查','D':'大','E':'额','F':'发','G':'嘎',
-  'H':'哈','J':'加','K':'卡','L':'拉','M':'妈','N':'那','O':'哦',
-  'P':'怕','Q':'七','R':'然','S':'萨','T':'他','W':'瓦','X':'西',
-  'Y':'亚','Z':'杂'
-}
+const currentUserId = computed(() => {
+  const u = uni.getStorageSync('userInfo')
+  return u?._id || u?.uid || ''
+})
 
 function getPinyinFirst(name: string): string {
   if (!name) return '#'
   const first = name.charAt(0)
-  // 检查是否英文字母
   if (/[A-Z]/i.test(first)) return first.toUpperCase()
-  // 简易中文拼音映射（常见姓氏）
   const surnameMap: Record<string, string> = {
     '赵':'Z','钱':'Q','孙':'S','李':'L','周':'Z','吴':'W','郑':'Z','王':'W',
     '冯':'F','陈':'C','褚':'C','卫':'W','蒋':'J','沈':'S','韩':'H','杨':'Y',
@@ -152,44 +153,30 @@ function getPinyinFirst(name: string): string {
     '贾':'J','路':'L','娄':'L','危':'W','江':'J','童':'T','颜':'Y','郭':'G',
     '梅':'M','盛':'S','林':'L','刁':'D','钟':'Z','徐':'X','丘':'Q','骆':'L',
     '高':'G','夏':'X','蔡':'C','田':'T','樊':'F','胡':'H','凌':'L','霍':'H',
-    '虞':'Y','万':'W','支':'Z','柯':'K','昝':'Z','管':'G','卢':'L','莫':'M',
-    '经':'J','房':'F','裘':'Q','缪':'M','干':'G','解':'X','应':'Y','宗':'Z',
-    '丁':'D','宣':'X','贲':'B','邓':'D','郁':'Y','单':'S','杭':'H','洪':'H',
-    '包':'B','诸':'Z','左':'Z','石':'S','崔':'C','吉':'J','钮':'N','龚':'G',
-    '程':'C','嵇':'J','邢':'X','滑':'H','裴':'P','陆':'L','荣':'R','翁':'W',
-    '荀':'X','羊':'Y','於':'Y','惠':'H','甄':'Z','曲':'Q','家':'J','封':'F',
-    '芮':'R','羿':'Y','储':'C','靳':'J','汲':'J','邴':'B','糜':'M','松':'S',
-    '井':'J','段':'D','富':'F','巫':'W','乌':'W','焦':'J','巴':'B','弓':'G',
-    '牧':'M','隗':'W','山':'S','谷':'G','车':'C','侯':'H','宓':'M','蓬':'P',
-    '全':'Q','郗':'X','班':'B','仰':'Y','秋':'Q','仲':'Z','伊':'Y','宫':'G',
-    '宁':'N','仇':'Q','栾':'L','暴':'B','甘':'G','钭':'T','厉':'L','戎':'R',
-    '祖':'Z','武':'W','符':'F','刘':'L','景':'J','詹':'Z','束':'S','龙':'L',
-    '叶':'Y','幸':'X','司':'S','韶':'S','郜':'G','黎':'L','蓟':'J','薄':'B',
-    '印':'Y','宿':'S','白':'B','怀':'H','蒲':'P','台':'T','从':'C','鄂':'E',
-    '索':'S','咸':'X','籍':'J','赖':'L','卓':'Z','蔺':'L','屠':'T','蒙':'M',
-    '池':'C','乔':'Q','阴':'Y','鬱':'Y','胥':'X','能':'N','苍':'C','双':'S',
-    '闻':'W','莘':'S','党':'D','翟':'Z','谭':'T','贡':'G','劳':'L','逄':'P',
-    '姬':'J','申':'S','扶':'F','堵':'D','冉':'R','宰':'Z','郦':'L','雍':'Y',
-    '却':'Q','璩':'Q','桑':'S','桂':'G','濮':'P','牛':'N','寿':'S','通':'T',
-    '边':'B','扈':'H','燕':'Y','冀':'J','浦':'P','尚':'S','农':'N','温':'W',
-    '别':'B','庄':'Z','晏':'Y','柴':'C','瞿':'Q','阎':'Y','充':'C','慕':'M',
-    '连':'L','茹':'R','习':'X','宦':'H','艾':'A','鱼':'Y','容':'R','向':'X',
-    '古':'G','易':'Y','慎':'S','戈':'G','廖':'L','庾':'Y','终':'Z','暨':'J',
-    '居':'J','衡':'H','步':'B','都':'D','耿':'G','满':'M','弘':'H','匡':'K',
-    '国':'G','文':'W','寇':'K','广':'G','禄':'L','阙':'Q','东':'D','欧':'O',
-    '殳':'S','沃':'W','利':'L','蔚':'W','越':'Y','夔':'K','隆':'L','师':'S',
-    '巩':'G','厍':'S','聂':'N','晁':'C','勾':'G','敖':'A','融':'R','冷':'L',
-    '訾':'Z','辛':'X','阚':'K','那':'N','简':'J','饶':'R','空':'K','曾':'Z',
-    '毋':'W','沙':'S','乜':'N','养':'Y','鞠':'J','须':'X','丰':'F','巢':'C',
-    '关':'G','蒯':'K','相':'X','查':'Z','后':'H','荆':'J','红':'H','游':'Y',
-    '竺':'Z','权':'Q','逯':'L','盖':'G','益':'Y','桓':'H','公':'G','万':'W'
+    '虞':'Y','万':'W','支':'Z','柯':'K','管':'G','卢':'L','莫':'M','房':'F',
+    '裘':'Q','缪':'M','干':'G','解':'X','应':'Y','宗':'Z','丁':'D','宣':'X',
+    '邓':'D','郁':'Y','单':'S','杭':'H','洪':'H','包':'B','诸':'Z','左':'Z',
+    '石':'S','崔':'C','吉':'J','龚':'G','程':'C','邢':'X','裴':'P','陆':'L',
+    '荣':'R','翁':'W','惠':'H','甄':'Z','曲':'Q','封':'F','储':'C','靳':'J',
+    '段':'D','焦':'J','侯':'H','全':'Q','班':'B','宁':'N','仇':'Q','甘':'G',
+    '厉':'L','武':'W','符':'F','刘':'L','景':'J','詹':'Z','龙':'L','叶':'Y',
+    '黎':'L','白':'B','蒲':'P','赖':'L','卓':'Z','屠':'T','蒙':'M','乔':'Q',
+    '闻':'W','党':'D','翟':'Z','谭':'T','姬':'J','申':'S','冉':'R','牛':'N',
+    '边':'B','燕':'Y','尚':'S','温':'W','庄':'Z','晏':'Y','柴':'C','阎':'Y',
+    '连':'L','习':'X','艾':'A','向':'X','古':'G','易':'Y','廖':'L','耿':'G',
+    '满':'M','文':'W','寇':'K','欧':'O','师':'S','巩':'G','聂':'N','冷':'L',
+    '辛':'X','简':'J','饶':'R','曾':'Z','沙':'S','关':'G','查':'Z','游':'Y'
   }
   return surnameMap[first] || '#'
 }
 
+const getGroupAnchorId = (letter: string) =>
+  letter === '#' ? 'alpha-other' : `alpha-${letter}`
+
 const alphaGroups = computed(() => {
-  const members = keyword.value.trim()
-    ? allMembers.value.filter(m => m.name.includes(keyword.value.trim()))
+  const q = keyword.value.trim()
+  const members = q
+    ? allMembers.value.filter(m => m.name.includes(q) || (m.phone && m.phone.includes(q)))
     : allMembers.value
 
   const grouped: Record<string, ContactMember[]> = {}
@@ -199,7 +186,12 @@ const alphaGroups = computed(() => {
     grouped[letter].push(m)
   }
 
-  const letters = Object.keys(grouped).sort()
+  const letters = Object.keys(grouped).sort((a, b) => {
+    if (a === '#') return 1
+    if (b === '#') return -1
+    return a.localeCompare(b)
+  })
+
   return letters.map(letter => ({
     letter,
     members: grouped[letter].sort((a, b) => a.name.localeCompare(b.name, 'zh'))
@@ -210,7 +202,7 @@ const alphaLetters = computed(() => alphaGroups.value.map(g => g.letter))
 
 const scrollToLetter = (letter: string) => {
   currentLetter.value = letter
-  scrollTarget.value = 'alpha-' + letter
+  scrollTarget.value = getGroupAnchorId(letter)
 }
 
 const getAvatarBg = (generation: number): string => {
@@ -237,35 +229,50 @@ const goDetail = (m: ContactMember) => {
   uni.navigateTo({ url: `/pages/member/member-detail?id=${m._id}` })
 }
 
-const sendMessage = (m: ContactMember) => {
+const callMember = (m: ContactMember) => {
   if (!m.phone) return
   uni.makePhoneCall({
     phoneNumber: m.phone,
     fail: () => {
       uni.setClipboardData({
         data: m.phone!,
-        success: () => uni.showToast({ title: '已复制号码，可通过微信添加', icon: 'none' })
+        success: () => uni.showToast({ title: '已复制手机号', icon: 'none' })
       })
     }
   })
 }
 
+const startChat = async (m: ContactMember) => {
+  if (!m.userId) return
+  uni.showLoading({ title: '打开聊天...', mask: true })
+  try {
+    const res = await getOrCreatePrivateChat(m.userId)
+    uni.hideLoading()
+    if (res.code === 0 && res.data?.conversationId) {
+      uni.navigateTo({
+        url: `/pages/chat-detail/chat-detail?id=${res.data.conversationId}&name=${encodeURIComponent(m.name)}&type=private`
+      })
+    } else {
+      uni.showToast({ title: res.msg || '无法发起聊天', icon: 'none' })
+    }
+  } catch {
+    uni.hideLoading()
+    uni.showToast({ title: '发起聊天失败', icon: 'none' })
+  }
+}
+
 const openLocation = (m: ContactMember) => {
   if (!m.graveLocation) return
-  uni.openLocation({
+  openMapLocation({
     latitude: m.graveLocation.latitude,
     longitude: m.graveLocation.longitude,
-    name: m.graveAddress || (m.name + '的坟位'),
+    name: m.graveAddress || `${m.name}的坟位`,
     address: m.graveAddress || ''
   })
 }
 
 const onSearchInput = (e: any) => {
   keyword.value = e.detail.value || ''
-}
-
-const onSearchConfirm = () => {
-  // filtered via computed
 }
 
 const clearSearch = () => {
@@ -278,6 +285,7 @@ const loadData = async () => {
     const data = await familyApi.getContactsByGeneration()
     allMembers.value = (data || []).map((m: any) => ({
       _id: m._id || '',
+      userId: m.userId || '',
       name: m.name || '',
       generation: m.generation || 1,
       relation: m.relation || '',
@@ -296,12 +304,13 @@ const loadData = async () => {
   }
 }
 
-onMounted(() => {
+onShow(() => {
   loadData()
 })
 
-onShow(() => {
-  loadData()
+onPullDownRefresh(async () => {
+  await loadData()
+  uni.stopPullDownRefresh()
 })
 </script>
 
@@ -372,13 +381,11 @@ onShow(() => {
   border-radius: 20rpx;
   padding: 24rpx;
   margin-bottom: 16rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
 
   &:active { opacity: 0.95; }
 
-  .card-top {
-    display: flex;
-  }
+  .card-top { display: flex; }
 
   .c-avatar {
     width: 80rpx;
@@ -404,11 +411,7 @@ onShow(() => {
     gap: 12rpx;
     margin-bottom: 8rpx;
 
-    .c-name {
-      font-size: 32rpx;
-      font-weight: 600;
-      color: #2C2C2C;
-    }
+    .c-name { font-size: 32rpx; font-weight: 600; color: #2C2C2C; }
 
     .c-relation {
       font-size: 22rpx;
@@ -424,12 +427,7 @@ onShow(() => {
     align-items: flex-start;
     margin-top: 6rpx;
 
-    .c-icon {
-      font-size: 22rpx;
-      margin-right: 8rpx;
-      flex-shrink: 0;
-      margin-top: 2rpx;
-    }
+    .c-icon { font-size: 22rpx; margin-right: 8rpx; flex-shrink: 0; margin-top: 2rpx; }
 
     .c-detail {
       font-size: 24rpx;
@@ -443,8 +441,9 @@ onShow(() => {
 
   .card-actions {
     display: flex;
-    gap: 16rpx;
-    margin-top: 20rpx;
+    flex-wrap: wrap;
+    gap: 14rpx;
+    margin-top: 18rpx;
     padding-top: 16rpx;
     border-top: 1rpx solid #F0EDE8;
 
@@ -452,7 +451,7 @@ onShow(() => {
       display: flex;
       align-items: center;
       gap: 6rpx;
-      padding: 10rpx 24rpx;
+      padding: 10rpx 22rpx;
       border-radius: 20rpx;
 
       &:active { opacity: 0.7; }
@@ -461,15 +460,18 @@ onShow(() => {
       .action-label { font-size: 22rpx; font-weight: 500; }
     }
 
-    .action-msg {
+    .action-call {
       background: #E8F5EC;
-
       .action-label { color: #2D8B4E; }
+    }
+
+    .action-msg {
+      background: #EAF3FF;
+      .action-label { color: #1A73E8; }
     }
 
     .action-loc {
       background: #FFF3E0;
-
       .action-label { color: #E65100; }
     }
   }

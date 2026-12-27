@@ -4,44 +4,29 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import familyApi from '@/api/family'
-
-interface FamilyMember {
-  _id?: string
-  name: string
-  avatar?: string
-  generation: number
-  relation?: string
-  phone?: string
-  wechat?: string
-  homeAddress?: string
-  graveAddress?: string
-  graveLocation?: {
-    latitude: number
-    longitude: number
-  }
-  remark?: string
-  parentId?: string
-  children?: FamilyMember[]
-}
-
-interface TreeNode extends FamilyMember {}
+import familyApi, { type FamilyMember } from '@/api/family'
 
 export const useFamilyStore = defineStore('family', () => {
-  const familyTree = ref<TreeNode[]>([])
+  const familyTree = ref<FamilyMember[]>([])
+  const familyName = ref<string>('我的家族')
+  const inviteCode = ref<string>('')
   const currentMember = ref<FamilyMember | null>(null)
   const memberList = ref<FamilyMember[]>([])
   const searchQuery = ref<string>('')
   const loading = ref<boolean>(false)
 
-  /**
-   * 获取家族树数据
-   */
   const fetchFamilyTree = async (): Promise<void> => {
     loading.value = true
     try {
-      const data = await familyApi.getFamilyTree()
-      familyTree.value = data || []
+      const meta = await familyApi.getFamilyTreeWithMeta()
+      familyTree.value = meta.tree || []
+      if (meta.familyName) {
+        familyName.value = meta.familyName
+        const userInfo = uni.getStorageSync('userInfo') || {}
+        userInfo.familyName = meta.familyName
+        uni.setStorageSync('userInfo', userInfo)
+      }
+      inviteCode.value = meta.inviteCode || ''
     } catch (error) {
       console.error('Store: 获取家族树失败', error)
       familyTree.value = []
@@ -50,9 +35,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 获取成员详情
-   */
   const fetchMemberDetail = async (memberId: string): Promise<void> => {
     loading.value = true
     try {
@@ -66,9 +48,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 添加家族成员
-   */
   const addMember = async (memberData: Partial<FamilyMember>): Promise<FamilyMember> => {
     loading.value = true
     try {
@@ -80,9 +59,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 更新家族成员
-   */
   const updateMember = async (
     memberId: string,
     memberData: Partial<FamilyMember>
@@ -100,9 +76,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 搜索家族成员
-   */
   const searchMembers = async (keyword: string): Promise<FamilyMember[]> => {
     loading.value = true
     searchQuery.value = keyword
@@ -115,9 +88,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 按辈分获取通讯录
-   */
   const fetchContactsByGeneration = async (generation?: number): Promise<void> => {
     loading.value = true
     try {
@@ -131,9 +101,6 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 删除家族成员
-   */
   const deleteMember = async (memberId: string): Promise<boolean> => {
     loading.value = true
     try {
@@ -150,26 +117,35 @@ export const useFamilyStore = defineStore('family', () => {
     }
   }
 
-  /**
-   * 清空当前成员
-   */
+  const switchFamily = async (familyId: string, name?: string): Promise<void> => {
+    uni.setStorageSync('currentFamilyId', familyId)
+    const userInfo = uni.getStorageSync('userInfo') || {}
+    userInfo.familyId = familyId
+    if (!Array.isArray(userInfo.familyIds)) userInfo.familyIds = []
+    if (!userInfo.familyIds.includes(familyId)) {
+      userInfo.familyIds.push(familyId)
+    }
+    if (name) {
+      userInfo.familyName = name
+      familyName.value = name
+    }
+    uni.setStorageSync('userInfo', userInfo)
+    await fetchFamilyTree()
+  }
+
   const clearCurrentMember = (): void => {
     currentMember.value = null
   }
 
-  /**
-   * 清空搜索
-   */
   const clearSearch = (): void => {
     searchQuery.value = ''
     memberList.value = []
   }
 
-  /**
-   * 重置状态
-   */
   const resetState = (): void => {
     familyTree.value = []
+    familyName.value = '我的家族'
+    inviteCode.value = ''
     currentMember.value = null
     memberList.value = []
     searchQuery.value = ''
@@ -178,6 +154,8 @@ export const useFamilyStore = defineStore('family', () => {
 
   return {
     familyTree,
+    familyName,
+    inviteCode,
     currentMember,
     memberList,
     searchQuery,
@@ -189,6 +167,7 @@ export const useFamilyStore = defineStore('family', () => {
     searchMembers,
     fetchContactsByGeneration,
     deleteMember,
+    switchFamily,
     clearCurrentMember,
     clearSearch,
     resetState
