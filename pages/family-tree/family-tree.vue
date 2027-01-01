@@ -1,9 +1,19 @@
 <template>
-  <view class="family-tree-page">
-    <!-- Loading State -->
-    <view v-if="storeLoading && !generationGroups.length" class="loading-wrapper">
-      <view class="loading-spinner" />
-      <text class="loading-text">加载家族数据...</text>
+  <view class="family-tree-page" :class="{ 'elder-mode': settingsStore.elderMode }">
+    <!-- Skeleton Loading State -->
+    <view v-if="storeLoading && !generationGroups.length" class="skeleton-page">
+      <view class="sk-header skeleton-shimmer" />
+      <view class="sk-search skeleton-shimmer" />
+      <view class="sk-title skeleton-shimmer" />
+      <view class="sk-grid">
+        <view v-for="n in 6" :key="n" class="sk-card">
+          <view class="sk-avatar skeleton-shimmer" />
+          <view class="sk-lines">
+            <view class="sk-line lg skeleton-shimmer" />
+            <view class="sk-line sm skeleton-shimmer" />
+          </view>
+        </view>
+      </view>
     </view>
 
     <!-- Empty State -->
@@ -131,6 +141,7 @@
 import { ref, computed } from 'vue'
 import { onLoad, onShow, onPullDownRefresh, onShareAppMessage } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { getCurrentFamilyId, type FamilyMember } from '@/api/family'
 import { getRelativeGenerationLabel, buildInviteShareText } from '@/utils/kinship'
 
@@ -141,6 +152,7 @@ interface GenerationGroup {
 }
 
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
 
 const keyword = ref('')
 const searchResults = ref<FamilyMember[]>([])
@@ -390,6 +402,63 @@ onShareAppMessage(() => ({
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+.skeleton-page {
+  padding: 24rpx;
+
+  .sk-header {
+    height: 176rpx;
+    border-radius: 24rpx;
+    margin-bottom: 24rpx;
+  }
+
+  .sk-search {
+    height: 76rpx;
+    border-radius: 38rpx;
+    margin-bottom: 28rpx;
+  }
+
+  .sk-title {
+    width: 180rpx;
+    height: 36rpx;
+    border-radius: 10rpx;
+    margin-bottom: 20rpx;
+  }
+
+  .sk-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .sk-card {
+    width: calc(50% - 10rpx);
+    background: #FFFFFF;
+    border-radius: 20rpx;
+    padding: 24rpx;
+    margin-bottom: 20rpx;
+    display: flex;
+    align-items: center;
+  }
+
+  .sk-avatar {
+    width: 84rpx;
+    height: 84rpx;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .sk-lines {
+    flex: 1;
+    margin-left: 18rpx;
+  }
+
+  .sk-line {
+    border-radius: 8rpx;
+    &.lg { width: 78%; height: 28rpx; margin-bottom: 14rpx; }
+    &.sm { width: 52%; height: 22rpx; }
+  }
 }
 
 .empty-wrapper {

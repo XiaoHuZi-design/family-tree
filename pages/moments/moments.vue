@@ -1,5 +1,5 @@
 <template>
-  <view class="moments-page">
+  <view class="moments-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <view class="cover-section">
       <view class="cover-bg"></view>
       <view class="cover-content">
@@ -105,6 +105,7 @@
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import {
   getMoments,
   likeMoment,
@@ -115,6 +116,7 @@ import {
 } from '@/api/moments'
 
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
 
 const moments = ref<Moment[]>([])
 const loading = ref(true)

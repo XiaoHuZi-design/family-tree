@@ -1,5 +1,5 @@
 <template>
-  <view class="detail-page">
+  <view class="detail-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <!-- Loading State -->
     <view v-if="loading" class="state-container">
       <text class="state-emoji">⏳</text>
@@ -107,10 +107,12 @@
 import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { type FamilyMember } from '@/api/family'
 import { openMapLocation } from '@/utils/map-helper'
 
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
 const memberId = ref('')
 const member = ref<FamilyMember | null>(null)
 const loading = ref(true)

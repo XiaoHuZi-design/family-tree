@@ -1,5 +1,6 @@
 <script>
 import { useUserStore } from '@/stores/userStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { checkAppUpdate } from '@/utils/app-updater'
 
 export default {
@@ -26,6 +27,14 @@ export default {
       if (oldExpired) {
         uni.setStorageSync('uni_id_token_expired', oldExpired)
       }
+    }
+
+    // 初始化全局设置（如长辈大字模式）
+    try {
+      const settingsStore = useSettingsStore()
+      settingsStore.initSettings()
+    } catch (e) {
+      console.warn('init settingsStore skipped:', e)
     }
 
     // 校验 token 是否已过期
@@ -173,5 +182,95 @@ uni-actionsheet .uni-actionsheet__cell {
   padding: 14px 16px !important;
   height: auto !important;
 }
+
+html.elder-mode uni-modal .uni-modal__title {
+  font-size: 20px !important;
+}
+
+html.elder-mode uni-modal .uni-modal__bd,
+html.elder-mode uni-modal .uni-modal__btn,
+html.elder-mode uni-toast .uni-toast__content,
+html.elder-mode uni-actionsheet .uni-actionsheet__cell {
+  font-size: 17px !important;
+}
 /* #endif */
+
+/* 全局骨架屏流光动画 */
+@keyframes ftShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #EFECE6 25%, #F8F6F2 50%, #EFECE6 75%);
+  background-size: 200% 100%;
+  animation: ftShimmer 1.4s ease-in-out infinite;
+}
+
+/* 适老化：长辈大字模式（兼容 App / H5 / 微信小程序） */
+.elder-mode {
+  font-size: 34rpx;
+  line-height: 1.7;
+}
+
+.elder-mode .header-title,
+.elder-mode .detail-name,
+.elder-mode .nickname,
+.elder-mode .cover-name {
+  font-size: 46rpx !important;
+}
+
+.elder-mode .header-subtitle,
+.elder-mode .family-label,
+.elder-mode .cover-sub {
+  font-size: 30rpx !important;
+}
+
+.elder-mode .section-title,
+.elder-mode .card-title,
+.elder-mode .card-name,
+.elder-mode .c-name,
+.elder-mode .item-text,
+.elder-mode .chat-name,
+.elder-mode .moment-text,
+.elder-mode .info-value,
+.elder-mode .logout-text {
+  font-size: 36rpx !important;
+  color: #1A1A1A !important;
+}
+
+.elder-mode .card-relation,
+.elder-mode .section-count,
+.elder-mode .stat-label,
+.elder-mode .c-relation,
+.elder-mode .info-label,
+.elder-mode .empty-desc,
+.elder-mode .state-text,
+.elder-mode .search-input,
+.elder-mode .header-pill-text,
+.elder-mode .action-green {
+  font-size: 30rpx !important;
+}
+
+.elder-mode .stat-num {
+  font-size: 48rpx !important;
+}
+
+.elder-mode .menu-item,
+.elder-mode .info-row,
+.elder-mode .contact-card,
+.elder-mode .chat-item {
+  padding-top: 34rpx !important;
+  padding-bottom: 34rpx !important;
+}
+
+.elder-mode .create-family-btn,
+.elder-mode .join-family-btn,
+.elder-mode .logout-btn {
+  min-height: 104rpx !important;
+}
 </style>

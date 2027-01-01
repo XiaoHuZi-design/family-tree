@@ -1,5 +1,5 @@
 <template>
-  <view class="chat-page">
+  <view class="chat-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <view class="top-bar">
       <view class="search-box">
         <text class="search-icon">🔍</text>
@@ -70,9 +70,11 @@
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useChatStore } from '@/stores/chatStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { createGroupChat, type Conversation } from '@/api/chat'
 
 const store = useChatStore()
+const settingsStore = useSettingsStore()
 const loading = ref(true)
 const keyword = ref('')
 

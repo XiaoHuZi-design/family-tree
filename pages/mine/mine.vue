@@ -1,5 +1,5 @@
 <template>
-  <view class="mine-page">
+  <view class="mine-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <view class="header-section">
       <view class="header-content">
         <view class="user-area">
@@ -47,6 +47,27 @@
       </view>
     </view>
 
+    <!-- Elder Mode Care Switch -->
+    <view class="care-section">
+      <view class="care-card" @tap="onToggleElderMode">
+        <view class="care-left">
+          <view class="care-icon-wrap">
+            <text class="care-icon">👵</text>
+          </view>
+          <view class="care-texts">
+            <text class="care-title">长辈大字模式</text>
+            <text class="care-desc">{{ settingsStore.elderMode ? '已开启 · 大字高对比更护眼' : '一键放大全站字号与按钮热区' }}</text>
+          </view>
+        </view>
+        <switch
+          :checked="settingsStore.elderMode"
+          color="#2D8B4E"
+          @change="onSwitchElderMode"
+          @tap.stop
+        />
+      </view>
+    </view>
+
     <!-- Menu -->
     <view class="menu-section">
       <view class="menu-card">
@@ -84,6 +105,7 @@ import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/userStore'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { familyApi, getCurrentFamilyId } from '@/api/family'
 import { getMoments } from '@/api/moments'
 import { uploadAvatar, setPhonePassword } from '@/api/user'
@@ -91,6 +113,7 @@ import { checkAppUpdate } from '@/utils/app-updater'
 
 const userStore = useUserStore()
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
 
 const momentsTotal = ref(0)
 const familyStats = ref({
@@ -221,6 +244,23 @@ const handleBindPhonePassword = () => {
   })
 }
 
+const onToggleElderMode = () => {
+  const next = settingsStore.toggleElderMode()
+  uni.showToast({
+    title: next ? '已开启长辈大字模式' : '已恢复标准字号',
+    icon: 'none'
+  })
+}
+
+const onSwitchElderMode = (e: any) => {
+  const enabled = !!e?.detail?.value
+  settingsStore.setElderMode(enabled)
+  uni.showToast({
+    title: enabled ? '已开启长辈大字模式' : '已恢复标准字号',
+    icon: 'none'
+  })
+}
+
 const handleMenu = (item: any) => {
   switch (item.action) {
     case 'editProfile':
@@ -252,11 +292,13 @@ const handleMenu = (item: any) => {
             const expired = uni.getStorageSync('uni_id_token_expired')
             const info = uni.getStorageSync('userInfo')
             const famId = uni.getStorageSync('currentFamilyId')
+            const elder = uni.getStorageSync('elderMode')
             uni.clearStorageSync()
             if (token) uni.setStorageSync('uni_id_token', token)
             if (expired) uni.setStorageSync('uni_id_token_expired', expired)
             if (info) uni.setStorageSync('userInfo', info)
             if (famId) uni.setStorageSync('currentFamilyId', famId)
+            if (elder) uni.setStorageSync('elderMode', elder)
             uni.showToast({ title: '缓存已清除', icon: 'success' })
           }
         }
@@ -432,6 +474,63 @@ onPullDownRefresh(async () => {
 
     .stat-num { font-size: 40rpx; font-weight: bold; color: #2D8B4E; }
     .stat-label { font-size: 22rpx; color: #999; margin-top: 8rpx; }
+  }
+}
+
+.care-section {
+  padding: 0 24rpx 20rpx;
+
+  .care-card {
+    background: linear-gradient(135deg, #FFFDF8 0%, #F2F9F4 100%);
+    border: 2rpx solid #D5EBDC;
+    border-radius: 24rpx;
+    padding: 24rpx 28rpx;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 4rpx 16rpx rgba(45, 139, 78, 0.08);
+  }
+
+  .care-left {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    margin-right: 16rpx;
+  }
+
+  .care-icon-wrap {
+    width: 68rpx;
+    height: 68rpx;
+    border-radius: 18rpx;
+    background: linear-gradient(135deg, #2D8B4E, #56B870);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 20rpx;
+    flex-shrink: 0;
+  }
+
+  .care-icon {
+    font-size: 36rpx;
+  }
+
+  .care-texts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .care-title {
+    font-size: 32rpx;
+    font-weight: 700;
+    color: #1F3B29;
+  }
+
+  .care-desc {
+    font-size: 23rpx;
+    color: #5C7A67;
+    margin-top: 4rpx;
   }
 }
 

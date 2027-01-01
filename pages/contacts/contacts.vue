@@ -1,5 +1,5 @@
 <template>
-  <view class="contacts-page">
+  <view class="contacts-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <view class="search-bar">
       <view class="search-box">
         <text class="search-icon">🔍</text>
@@ -15,10 +15,15 @@
       </view>
     </view>
 
-    <!-- Loading -->
-    <view v-if="loading && !allMembers.length" class="state-container">
-      <text class="state-emoji">⏳</text>
-      <text class="state-text">加载中...</text>
+    <!-- Skeleton Loading -->
+    <view v-if="loading && !allMembers.length" class="sk-list-wrap">
+      <view v-for="n in 5" :key="n" class="sk-contact-card">
+        <view class="sk-c-avatar skeleton-shimmer" />
+        <view class="sk-c-body">
+          <view class="sk-c-line lg skeleton-shimmer" />
+          <view class="sk-c-line sm skeleton-shimmer" />
+        </view>
+      </view>
     </view>
 
     <!-- Empty -->
@@ -99,6 +104,7 @@
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import familyApi from '@/api/family'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { getOrCreatePrivateChat } from '@/api/chat'
 import { openMapLocation } from '@/utils/map-helper'
 
@@ -117,6 +123,7 @@ interface ContactMember {
   pinyin: string
 }
 
+const settingsStore = useSettingsStore()
 const loading = ref(false)
 const keyword = ref('')
 const allMembers = ref<ContactMember[]>([])
@@ -354,6 +361,37 @@ onPullDownRefresh(async () => {
 
   .state-emoji { font-size: 80rpx; margin-bottom: 24rpx; }
   .state-text { font-size: 28rpx; color: #999; }
+}
+
+.sk-list-wrap {
+  padding: 20rpx 24rpx;
+
+  .sk-contact-card {
+    background: #FFFFFF;
+    border-radius: 20rpx;
+    padding: 26rpx 24rpx;
+    margin-bottom: 18rpx;
+    display: flex;
+    align-items: center;
+  }
+
+  .sk-c-avatar {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .sk-c-body {
+    flex: 1;
+    margin-left: 20rpx;
+  }
+
+  .sk-c-line {
+    border-radius: 8rpx;
+    &.lg { width: 42%; height: 30rpx; margin-bottom: 14rpx; }
+    &.sm { width: 68%; height: 22rpx; }
+  }
 }
 
 .contact-body {
