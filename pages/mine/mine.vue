@@ -314,7 +314,7 @@ const handleMenu = (item: any) => {
     case 'about':
       uni.showModal({
         title: '关于家族树',
-        content: '家族树 v1.1.0\n连接家族，传承记忆\n\n支持可视化血缘树图、智能称谓推算、生日与追思提醒、族谱长图与JSON备份、长辈大字模式、通讯录、坟位导航、家族朋友圈与群聊。',
+        content: '家族树 v1.1.1\n连接家族，传承记忆\n\n支持可视化血缘树图、智能防重关联与无损合并、智能称谓推算、生日与追思提醒、族谱长图与JSON备份、长辈大字模式、通讯录、坟位导航、家族朋友圈与群聊。',
         showCancel: false,
         confirmColor: '#2D8B4E'
       })

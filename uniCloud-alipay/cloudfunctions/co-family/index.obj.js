@@ -731,7 +731,8 @@ module.exports = {
       deathDate,
       relation,
       remark,
-      contact
+      contact,
+      allowDuplicate
     } = data;
 
     if (!familyId || typeof familyId !== 'string') {
@@ -745,6 +746,24 @@ module.exports = {
     await checkFamilyMembership(uid, familyId);
 
     try {
+      const cleanName = name.trim();
+
+      // 服务端同名防重拦截（防止同一个人从不同亲属视角被重复创建）
+      if (!allowDuplicate) {
+        const dupRes = await db.collection('familyMember')
+          .where({ familyId, name: cleanName, isDeleted: false })
+          .field({ _id: true, name: true, generation: true, relation: true, gender: true })
+          .limit(5)
+          .get();
+        if (dupRes.data && dupRes.data.length > 0) {
+          return {
+            code: 409,
+            msg: `家族中已存在名为「${cleanName}」的成员，请直接关联为同一人；如确为同族重名不同人，请确认后再添加`,
+            data: { duplicates: dupRes.data }
+          };
+        }
+      }
+
       const cleanRelation = relation ? String(relation).trim() : '';
       const placement = await resolveKinshipPlacement(familyId, {
         relativeToMemberId,
@@ -1231,6 +1250,180 @@ module.exports = {
       code: 0,
       msg: '族主移交成功',
       data: { newOwnerMemberId: target._id, newOwnerUserId: target.userId }
+    };
+  },
+
+  /**
+   * 将「已有成员」直接关联为某参照亲属的新关系（不重复新建成员卡片！）
+   * 例如：已添加过“我的外婆”，再添加“妈妈的母亲”时直接关联同一人，自动补齐父子血缘连线
+   */
+  async linkExistingMember(data) {
+    const uid = await checkLogin(this);
+    const { familyId, existingMemberId, relativeToMemberId, relation } = data || {};
+    if (!familyId || !existingMemberId || !relativeToMemberId || !relation) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '参数不完整' });
+    }
+    if (existingMemberId === relativeToMemberId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '不能将成员关联到自己' });
+    }
+
+    await checkFamilyMembership(uid, familyId);
+
+    const [existRes, refRes] = await Promise.all([
+      db.collection('familyMember').doc(existingMemberId).get(),
+      db.collection('familyMember').doc(relativeToMemberId).get()
+    ]);
+
+    const existing = existRes.data && existRes.data[0];
+    const refMember = refRes.data && refRes.data[0];
+    if (!existing || existing.isDeleted || existing.familyId !== familyId) {
+      throw ({ code: ERROR_CODES.MEMBER_NOT_FOUND.code, message: '目标成员不存在' });
+    }
+    if (!refMember || refMember.isDeleted || refMember.familyId !== familyId) {
+      throw ({ code: ERROR_CODES.MEMBER_NOT_FOUND.code, message: '参照亲属不存在' });
+    }
+
+    const cleanRel = String(relation).trim();
+    const now = Date.now();
+    const existUpdates = { updateTime: now };
+
+    // 按直系关系自动补全父子血缘边（防环：不能把祖先挂到后代名下）
+    if (DIRECT_PARENT_RELATIONS.has(cleanRel)) {
+      if (!refMember.parentId && existing.parentId !== refMember._id) {
+        await db.collection('familyMember').doc(refMember._id).update({
+          parentId: existing._id,
+          updateTime: now
+        });
+      }
+    } else if (DIRECT_CHILD_RELATIONS.has(cleanRel)) {
+      if (!existing.parentId && refMember.parentId !== existing._id) {
+        existUpdates.parentId = refMember._id;
+      }
+    } else if (DIRECT_SIBLING_RELATIONS.has(cleanRel)) {
+      if (!existing.parentId && refMember.parentId) {
+        existUpdates.parentId = refMember.parentId;
+      } else if (existing.parentId && !refMember.parentId) {
+        await db.collection('familyMember').doc(refMember._id).update({
+          parentId: existing.parentId,
+          updateTime: now
+        });
+      }
+    }
+
+    // 同步补充关系说明（避免覆盖原有有效称谓）
+    const newRelLabel = `${refMember.name}的${cleanRel}`;
+    if (!existing.relation) {
+      existUpdates.relation = newRelLabel;
+    } else if (!existing.relation.includes(newRelLabel) && existing.relation.length < 36) {
+      existUpdates.relation = `${existing.relation} / ${newRelLabel}`.slice(0, 50);
+    }
+
+    await db.collection('familyMember').doc(existing._id).update(existUpdates);
+    const shifted = await rebalanceFamilyGenerations(familyId);
+
+    return {
+      code: 0,
+      msg: '已关联为同一位家族成员',
+      data: { memberId: existing._id, rebalancedShift: shifted }
+    };
+  },
+
+  /**
+   * 无损合并两位重复录入的家族成员（管理员以上可操作，保留 keepMemberId，归并 removeMemberId 的资料与子女后软删除）
+   */
+  async mergeDuplicateMembers(data) {
+    const uid = await checkLogin(this);
+    const { familyId, keepMemberId, removeMemberId } = data || {};
+    if (!familyId || !keepMemberId || !removeMemberId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '参数不完整' });
+    }
+    if (keepMemberId === removeMemberId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '请选择两位不同的成员进行合并' });
+    }
+
+    const myMember = await checkFamilyMembership(uid, familyId);
+    checkFamilyRole(myMember, ROLES.ADMIN);
+
+    const [keepRes, remRes] = await Promise.all([
+      db.collection('familyMember').doc(keepMemberId).get(),
+      db.collection('familyMember').doc(removeMemberId).get()
+    ]);
+
+    const keep = keepRes.data && keepRes.data[0];
+    const rem = remRes.data && remRes.data[0];
+    if (!keep || keep.isDeleted || keep.familyId !== familyId) {
+      throw ({ code: ERROR_CODES.MEMBER_NOT_FOUND.code, message: '保留成员不存在' });
+    }
+    if (!rem || rem.isDeleted || rem.familyId !== familyId) {
+      throw ({ code: ERROR_CODES.MEMBER_NOT_FOUND.code, message: '待合并成员不存在' });
+    }
+    if (rem.role === ROLES.OWNER) {
+      throw ({ code: ERROR_CODES.PERMISSION_DENIED.code, message: '不可移除族主卡片，请将族主设为保留项' });
+    }
+
+    const now = Date.now();
+    // 1. 无损合并基础字段（保留项缺失的字段自动从被合并项补全）
+    const keepUpdates = { updateTime: now };
+    if (!keep.userId && rem.userId) keepUpdates.userId = rem.userId;
+    if (!keep.avatar && rem.avatar) keepUpdates.avatar = rem.avatar;
+    if (!keep.gender && rem.gender) keepUpdates.gender = rem.gender;
+    if (!keep.birthday && rem.birthday) keepUpdates.birthday = rem.birthday;
+    if (!keep.deathDate && rem.deathDate) keepUpdates.deathDate = rem.deathDate;
+    if (!keep.parentId && rem.parentId && rem.parentId !== keep._id) keepUpdates.parentId = rem.parentId;
+    if (rem.remark && rem.remark !== keep.remark) {
+      keepUpdates.remark = keep.remark ? `${keep.remark}；${rem.remark}`.slice(0, 200) : rem.remark;
+    }
+    if (rem.relation && keep.relation && !keep.relation.includes(rem.relation) && keep.relation.length < 34) {
+      keepUpdates.relation = `${keep.relation} / ${rem.relation}`.slice(0, 50);
+    } else if (!keep.relation && rem.relation) {
+      keepUpdates.relation = rem.relation;
+    }
+    await db.collection('familyMember').doc(keep._id).update(keepUpdates);
+
+    // 2. 合并联系方式与坟位
+    const [keepContactRes, remContactRes] = await Promise.all([
+      db.collection('memberContact').where({ memberId: keep._id, isDeleted: dbCmd.neq(true) }).limit(1).get(),
+      db.collection('memberContact').where({ memberId: rem._id, isDeleted: dbCmd.neq(true) }).limit(1).get()
+    ]);
+    const keepContact = keepContactRes.data && keepContactRes.data[0];
+    const remContact = remContactRes.data && remContactRes.data[0];
+    if (remContact) {
+      if (keepContact) {
+        const cu = { updateTime: now };
+        if (!keepContact.phone && remContact.phone) cu.phone = remContact.phone;
+        if (!keepContact.wechat && remContact.wechat) cu.wechat = remContact.wechat;
+        if (!keepContact.homeAddress && remContact.homeAddress) cu.homeAddress = remContact.homeAddress;
+        if (!keepContact.graveAddress && remContact.graveAddress) cu.graveAddress = remContact.graveAddress;
+        if (!keepContact.graveLocation && remContact.graveLocation) cu.graveLocation = remContact.graveLocation;
+        await db.collection('memberContact').doc(keepContact._id).update(cu);
+      } else {
+        await db.collection('memberContact').doc(remContact._id).update({ memberId: keep._id, updateTime: now });
+      }
+    }
+
+    // 3. 把原本挂在被合并成员下的子女全部迁移到保留成员下
+    const childrenRes = await db.collection('familyMember')
+      .where({ familyId, parentId: rem._id, isDeleted: false })
+      .field({ _id: true })
+      .limit(200)
+      .get();
+    if (childrenRes.data && childrenRes.data.length > 0) {
+      await Promise.all(
+        childrenRes.data
+          .filter(ch => ch._id !== keep._id)
+          .map(ch => db.collection('familyMember').doc(ch._id).update({ parentId: keep._id, updateTime: now }))
+      );
+    }
+
+    // 4. 软删除重复卡片并更新家族人数与辈分
+    await db.collection('familyMember').doc(rem._id).update({ isDeleted: true, updateTime: now });
+    await db.collection('family').doc(familyId).update({ memberCount: dbCmd.inc(-1), updateTime: now });
+    await rebalanceFamilyGenerations(familyId);
+
+    return {
+      code: 0,
+      msg: '合并成功，已自动归并资料与子女关系',
+      data: { keepMemberId: keep._id, removedMemberId: rem._id }
     };
   },
 

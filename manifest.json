@@ -2,8 +2,8 @@
     "name" : "家族树",
     "appid" : "__UNI__4CCEBC9",
     "description" : "家族树社交应用 - 家族成员管理、通讯录、住址与坟位导航、家族朋友圈与群聊",
-    "versionName" : "1.1.0",
-    "versionCode" : "110",
+    "versionName" : "1.1.1",
+    "versionCode" : "111",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,

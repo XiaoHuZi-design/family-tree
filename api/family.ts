@@ -202,7 +202,7 @@ async function getMemberDetail(memberId: string): Promise<FamilyMember | null> {
   }
 }
 
-async function addMember(memberData: Partial<FamilyMember>): Promise<any> {
+async function addMember(memberData: Partial<FamilyMember> & { allowDuplicate?: boolean }): Promise<any> {
   const familyId = memberData.familyId || getCurrentFamilyId()
   const result = await getCloudObject().addMember({
     familyId,
@@ -216,6 +216,7 @@ async function addMember(memberData: Partial<FamilyMember>): Promise<any> {
     birthday: memberData.birthday || '',
     deathDate: memberData.deathDate || '',
     remark: memberData.remark || '',
+    allowDuplicate: !!memberData.allowDuplicate,
     contact: {
       phone: memberData.phone || '',
       wechat: memberData.wechat || '',
@@ -223,6 +224,33 @@ async function addMember(memberData: Partial<FamilyMember>): Promise<any> {
       graveAddress: memberData.graveAddress || '',
       graveLocation: memberData.graveLocation || null
     }
+  })
+  return handleResult(result)
+}
+
+async function linkExistingMember(payload: {
+  familyId?: string
+  existingMemberId: string
+  relativeToMemberId: string
+  relation: string
+}): Promise<any> {
+  const familyId = payload.familyId || getCurrentFamilyId()
+  const result = await getCloudObject().linkExistingMember({
+    ...payload,
+    familyId
+  })
+  return handleResult(result)
+}
+
+async function mergeDuplicateMembers(payload: {
+  familyId?: string
+  keepMemberId: string
+  removeMemberId: string
+}): Promise<any> {
+  const familyId = payload.familyId || getCurrentFamilyId()
+  const result = await getCloudObject().mergeDuplicateMembers({
+    ...payload,
+    familyId
   })
   return handleResult(result)
 }
@@ -309,6 +337,8 @@ export const familyApi = {
   getFamilyTree,
   getMemberDetail,
   addMember,
+  linkExistingMember,
+  mergeDuplicateMembers,
   updateMember,
   searchMembers,
   getContactsByGeneration,

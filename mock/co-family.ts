@@ -123,6 +123,13 @@ export default {
 
   async addMember(data: any) {
     await mockDelay()
+    const cleanName = (data.name || '').trim()
+    if (!data.allowDuplicate) {
+      const dups = members.filter(m => m.name === cleanName)
+      if (dups.length > 0) {
+        return { code: 409, msg: `家族中已存在名为「${cleanName}」的成员`, data: { duplicates: dups } }
+      }
+    }
     const id = 'm' + (members.length + 1) + '_' + Date.now()
     const newMember: MockMember = {
       _id: id,
@@ -191,5 +198,30 @@ export default {
     const f = families.find(x => x._id === familyId)
     if (f) f.ownerId = target._id
     return { code: 0, msg: '族主移交成功', data: { newOwnerMemberId: target._id } }
+  },
+
+  async linkExistingMember(data: any) {
+    await mockDelay()
+    const existing = members.find(x => x._id === data.existingMemberId)
+    const refM = members.find(x => x._id === data.relativeToMemberId)
+    if (!existing || !refM) return { code: 404, msg: '成员不存在' }
+    if (['父亲', '母亲', '爸爸', '妈妈'].includes(data.relation) && !refM.parentId) {
+      refM.parentId = existing._id
+    } else if (['儿子', '女儿'].includes(data.relation) && !existing.parentId) {
+      existing.parentId = refM._id
+    }
+    return { code: 0, msg: '已关联为同一人', data: { memberId: existing._id } }
+  },
+
+  async mergeDuplicateMembers(data: any) {
+    await mockDelay()
+    const keep = members.find(x => x._id === data.keepMemberId)
+    const rem = members.find(x => x._id === data.removeMemberId)
+    if (!keep || !rem) return { code: 404, msg: '成员不存在' }
+    members.forEach(m => {
+      if (m.parentId === rem._id && m._id !== keep._id) m.parentId = keep._id
+    })
+    members = members.filter(x => x._id !== rem._id)
+    return { code: 0, msg: '合并成功', data: { keepMemberId: keep._id, removedMemberId: rem._id } }
   }
 }

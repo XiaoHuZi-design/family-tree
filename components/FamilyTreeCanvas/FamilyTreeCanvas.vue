@@ -1,31 +1,33 @@
 <template>
   <view class="tree-canvas-wrap">
-    <!-- Top Floating Toolbar -->
+    <!-- Top Refined Floating Toolbar -->
     <view class="canvas-toolbar">
-      <view class="zoom-controls">
-        <view class="tool-btn" @tap="zoomOut">
-          <text class="tool-btn-text">－</text>
+      <view class="zoom-capsule">
+        <view class="cap-btn" @tap="zoomOut">
+          <text class="cap-btn-text">−</text>
         </view>
-        <text class="zoom-label">{{ Math.round(scale * 100) }}%</text>
-        <view class="tool-btn" @tap="zoomIn">
-          <text class="tool-btn-text">＋</text>
-        </view>
-        <view class="tool-btn" @tap="resetZoom">
-          <text class="tool-btn-text">重置</text>
+        <view class="cap-divider" />
+        <text class="zoom-label" @tap="resetZoom">{{ Math.round(scale * 100) }}%</text>
+        <view class="cap-divider" />
+        <view class="cap-btn" @tap="zoomIn">
+          <text class="cap-btn-text">＋</text>
         </view>
       </view>
 
       <view class="action-controls">
-        <view v-if="hasSelfNode" class="tool-pill" @tap="focusOnSelf">
-          <text class="tool-pill-text">📍 找我</text>
+        <view v-if="hasSelfNode" class="tool-pill jade" @tap="focusOnSelf">
+          <text class="tool-pill-text">📍 定位我</text>
+        </view>
+        <view class="tool-pill neutral" @tap="resetZoom">
+          <text class="tool-pill-text dark">复位</text>
         </view>
         <view v-if="focusedNodeId" class="tool-pill active" @tap="clearFocus">
-          <text class="tool-pill-text">清除高亮</text>
+          <text class="tool-pill-text white">取消高亮</text>
         </view>
       </view>
     </view>
 
-    <!-- Scrollable Tree Viewport -->
+    <!-- Scrollable Heirloom Paper Viewport -->
     <scroll-view
       class="tree-scroll-view"
       scroll-x
@@ -38,7 +40,7 @@
         class="tree-stage-outer"
         :style="{
           width: `${Math.max(360, Math.ceil(layout.width * scale))}px`,
-          height: `${Math.max(420, Math.ceil(layout.height * scale))}px`
+          height: `${Math.max(460, Math.ceil(layout.height * scale))}px`
         }"
       >
         <view
@@ -50,20 +52,25 @@
             transformOrigin: '0 0'
           }"
         >
-          <!-- Generation Row Guides -->
+          <!-- Soft Alternating Generation Bands & Bamboo Labels -->
           <view
-            v-for="row in layout.genRows"
+            v-for="(row, rIdx) in layout.genRows"
             :key="row.generation"
-            class="gen-guide-row"
-            :style="{ top: `${row.y}px`, width: `${layout.width}px` }"
+            class="gen-band"
+            :class="{ 'is-alt': rIdx % 2 === 1 }"
+            :style="{
+              top: `${row.bandTop}px`,
+              height: `${ROW_H}px`,
+              width: `${layout.width}px`
+            }"
           >
-            <view class="gen-badge">
-              <text class="gen-badge-text">{{ row.label }}</text>
+            <view class="gen-tag-pill">
+              <text class="gen-tag-num">第{{ row.generation }}代</text>
+              <text v-if="row.subLabel" class="gen-tag-sub">{{ row.subLabel }}</text>
             </view>
-            <view class="gen-guide-line" />
           </view>
 
-          <!-- Orthogonal Lineage Connector Segments -->
+          <!-- Warm Bamboo-Gold Orthogonal Lineage Connectors -->
           <view
             v-for="seg in layout.segments"
             :key="seg.id"
@@ -80,12 +87,30 @@
             }"
           />
 
-          <!-- Member Nodes -->
+          <!-- Refined Junction Dots on Branch Splits -->
+          <view
+            v-for="dot in layout.junctions"
+            :key="dot.id"
+            class="junction-dot"
+            :class="{
+              'is-highlighted': dot.highlighted,
+              'is-dimmed': !!focusedNodeId && !dot.highlighted
+            }"
+            :style="{
+              left: `${dot.x - 4}px`,
+              top: `${dot.y - 4}px`
+            }"
+          />
+
+          <!-- Heirloom Member Cards -->
           <view
             v-for="item in layout.nodes"
             :key="item.id"
             class="tree-node-card"
             :class="{
+              'gender-male': item.member.gender === 1,
+              'gender-female': item.member.gender === 2,
+              'is-deceased': item.isDeceased,
               'is-self': item.isSelf,
               'is-selected': selectedNodeId === item.id,
               'is-highlighted': item.highlighted,
@@ -99,26 +124,43 @@
             }"
             @tap="onTapNode(item.member)"
           >
-            <view class="node-avatar-circle" :style="{ background: getGradient(item.generation) }">
-              <image
-                v-if="item.member.avatar"
-                class="node-avatar-img"
-                :src="item.member.avatar"
-                mode="aspectFill"
-              />
-              <text v-else class="node-avatar-emoji">{{ getEmoji(item.member.relation, item.member.gender) }}</text>
+            <!-- Top Accent Bar -->
+            <view class="card-top-bar" />
+
+            <!-- Self Crown Ribbon -->
+            <view v-if="item.isSelf" class="self-ribbon">
+              <text class="self-ribbon-text">✦ 我</text>
             </view>
 
+            <!-- Avatar with Soft Ring -->
+            <view class="node-avatar-ring">
+              <view class="node-avatar-circle" :style="{ background: getAvatarBg(item.member.gender, item.isDeceased) }">
+                <image
+                  v-if="item.member.avatar"
+                  class="node-avatar-img"
+                  :src="item.member.avatar"
+                  mode="aspectFill"
+                />
+                <text v-else class="node-avatar-surname">{{ getInitial(item.member.name) }}</text>
+              </view>
+            </view>
+
+            <!-- Name + Memorial Icon -->
             <view class="node-name-line">
               <text class="node-name">{{ item.member.name }}</text>
-              <text v-if="item.isSelf" class="node-self-tag">我</text>
+              <text v-if="item.isDeceased" class="memorial-dot">🕯️</text>
             </view>
-            <text class="node-relation">{{ item.member.relation || `第${item.generation}代` }}</text>
+
+            <!-- Soft Tinted Relation Pill -->
+            <view class="node-rel-pill">
+              <text class="node-rel-text">{{ formatShortRelation(item.member.relation, item.generation) }}</text>
+            </view>
 
             <!-- Collapse / Expand Subtree Toggle -->
             <view
               v-if="item.totalChildren > 0"
               class="collapse-chip"
+              :class="{ 'is-collapsed': item.collapsed }"
               @tap.stop="toggleCollapse(item.id)"
             >
               <text class="collapse-chip-text">
@@ -130,27 +172,37 @@
       </view>
     </scroll-view>
 
-    <!-- Floating Action Sheet for Selected Node -->
+    <!-- Sleek Bottom Selected Member Card -->
     <view v-if="selectedMember" class="selected-bar">
-      <view class="selected-info">
-        <text class="selected-name">{{ selectedMember.name }}</text>
-        <text class="selected-meta">
-          第{{ selectedMember.generation || 1 }}代 · {{ selectedMember.relation || '家族成员' }}
-        </text>
+      <view class="selected-left">
+        <view class="sel-avatar" :style="{ background: getAvatarBg(selectedMember.gender, isMemberDeceased(selectedMember)) }">
+          <text class="sel-avatar-text">{{ getInitial(selectedMember.name) }}</text>
+        </view>
+        <view class="selected-info">
+          <text class="selected-name">{{ selectedMember.name }}</text>
+          <text class="selected-meta">
+            第{{ selectedMember.generation || 1 }}代 · {{ selectedMember.relation || '家族成员' }}
+          </text>
+        </view>
       </view>
       <view class="selected-actions">
         <view class="sel-btn ghost" @tap="toggleLineageFocus(selectedMember._id || '')">
-          <text class="sel-btn-text">{{ focusedNodeId === selectedMember._id ? '取消血脉' : '✨ 高亮血脉' }}</text>
+          <text class="sel-btn-text">{{ focusedNodeId === selectedMember._id ? '取消高亮' : '✨ 血脉' }}</text>
         </view>
         <view class="sel-btn primary" @tap="emitOpenDetail(selectedMember)">
-          <text class="sel-btn-text">查看详情</text>
+          <text class="sel-btn-text">详情 ›</text>
         </view>
       </view>
     </view>
 
-    <!-- Subtle Legend -->
+    <!-- Minimal Footer Hint -->
     <view v-else class="canvas-legend">
-      <text class="legend-text">💡 点击成员可高亮直系血脉或查看详情 · 点击节点下方“−/+”可折叠分支</text>
+      <view class="legend-dots">
+        <view class="ld-item"><view class="ld-swatch male" /><text class="ld-text">男</text></view>
+        <view class="ld-item"><view class="ld-swatch female" /><text class="ld-text">女</text></view>
+        <view class="ld-item"><view class="ld-swatch self" /><text class="ld-text">本人</text></view>
+      </view>
+      <text class="legend-tip">单击选人高亮血脉 · 再次点击看详情</text>
     </view>
   </view>
 </template>
@@ -176,50 +228,45 @@ const emit = defineEmits<{
   (e: 'node-detail', member: FamilyMember): void
 }>()
 
-// Layout geometry (px)
-const NODE_W = 112
-const NODE_H = 104
-const GAP_X = 24
-const ROW_H = 156
-const PAD_LEFT = 86
-const PAD_RIGHT = 44
-const PAD_TOP = 32
+// Refined Heirloom Card Geometry (px)
+const NODE_W = 118
+const NODE_H = 122
+const GAP_X = 28
+const ROW_H = 178
+const PAD_LEFT = 104
+const PAD_RIGHT = 48
+const PAD_TOP = 30
 const PAD_BOTTOM = 56
 const LINE_THICK = 2
 
-const scale = ref(0.95)
+const scale = ref(0.92)
 const scrollLeft = ref(0)
 const scrollTop = ref(0)
 const selectedNodeId = ref('')
 const focusedNodeId = ref('')
 const collapsedIds = ref<Record<string, boolean>>({})
 
-const generationGradients: Record<number, string> = {
-  1: 'linear-gradient(135deg, #667eea, #764ba2)',
-  2: 'linear-gradient(135deg, #4facfe, #00f2fe)',
-  3: 'linear-gradient(135deg, #2D8B4E, #4CAF50)',
-  4: 'linear-gradient(135deg, #43e97b, #38f9d7)',
-  5: 'linear-gradient(135deg, #f6d365, #fda085)'
+const isMemberDeceased = (m?: FamilyMember | null) =>
+  !!(m && (m.deathDate || m.graveAddress || m.graveLocation))
+
+const getAvatarBg = (gender?: number, deceased?: boolean) => {
+  if (deceased) return 'linear-gradient(135deg, #7C8782, #5F6B66)'
+  if (gender === 2) return 'linear-gradient(135deg, #E3849F, #C95B7B)'
+  if (gender === 1) return 'linear-gradient(135deg, #3A9E62, #237444)'
+  return 'linear-gradient(135deg, #C79A54, #9E7333)'
 }
 
-const getGradient = (gen: number) =>
-  generationGradients[((gen - 1) % 5) + 1] || 'linear-gradient(135deg, #2D8B4E, #4CAF50)'
+const getInitial = (name?: string) => {
+  const s = (name || '').trim()
+  if (!s) return '亲'
+  return s.length >= 2 ? s.slice(-1) : s.charAt(0)
+}
 
-const maleOld = ['爷爷', '祖父', '外公', '伯父']
-const maleMiddle = ['父亲', '叔叔', '伯伯', '舅舅', '姑父', '姨父']
-const femaleOld = ['奶奶', '祖母', '外婆']
-const femaleMiddle = ['母亲', '婶婶', '姑姑', '阿姨', '舅妈', '伯母']
-
-const getEmoji = (relation?: string, gender?: number): string => {
-  if (relation) {
-    if (maleOld.includes(relation)) return '👴'
-    if (maleMiddle.includes(relation)) return '👨'
-    if (femaleOld.includes(relation)) return '👵'
-    if (femaleMiddle.includes(relation)) return '👩'
-  }
-  if (gender === 1) return '👨'
-  if (gender === 2) return '👩'
-  return '🧑'
+const formatShortRelation = (relation?: string, gen = 1) => {
+  if (!relation) return `第${gen}代`
+  // 如果有多个关系用 "/" 拼接，树图卡片只展示最简洁的主称谓
+  const first = relation.split('/')[0].trim()
+  return first.length > 7 ? first.slice(0, 7) + '…' : first
 }
 
 // Flatten index & parent lookup
@@ -257,14 +304,13 @@ const selectedMember = computed(() =>
   selectedNodeId.value ? memberIndex.value.map[selectedNodeId.value] || null : null
 )
 
-// Compute direct lineage set (ancestors + self + descendants)
+// Direct lineage set (ancestors + self + descendants)
 const lineageSet = computed(() => {
   const set = new Set<string>()
   const targetId = focusedNodeId.value
   if (!targetId) return set
 
   const { map, parentMap } = memberIndex.value
-  // Upward ancestors
   let cur: string | undefined = targetId
   let guard = 0
   while (cur && guard < 30) {
@@ -272,7 +318,6 @@ const lineageSet = computed(() => {
     cur = parentMap[cur]
     guard += 1
   }
-  // Downward descendants
   const addDesc = (node?: FamilyMember) => {
     if (!node || !node._id) return
     set.add(node._id)
@@ -301,6 +346,7 @@ interface LayoutNode {
   y: number
   cx: number
   isSelf: boolean
+  isDeceased: boolean
   highlighted: boolean
   totalChildren: number
   descendantCount: number
@@ -313,6 +359,13 @@ interface ConnectorSeg {
   y: number
   w: number
   h: number
+  highlighted: boolean
+}
+
+interface JunctionDot {
+  id: string
+  x: number
+  y: number
   highlighted: boolean
 }
 
@@ -345,6 +398,7 @@ const layout = computed(() => {
 
   const nodes: LayoutNode[] = []
   const segments: ConnectorSeg[] = []
+  const junctions: JunctionDot[] = []
   const genSet = new Set<number>()
   let maxRight = 0
   let maxBottom = 0
@@ -355,7 +409,7 @@ const layout = computed(() => {
     genSet.add(gen)
     const subW = widthCache.get(id) || NODE_W
     const x = leftX + (subW - NODE_W) / 2
-    const y = PAD_TOP + (gen - minGen) * ROW_H
+    const y = PAD_TOP + (gen - minGen) * ROW_H + 14
     const cx = x + NODE_W / 2
 
     const isCollapsed = !!collapsedIds.value[id]
@@ -370,6 +424,7 @@ const layout = computed(() => {
       y,
       cx,
       isSelf: !!selfId && id === selfId,
+      isDeceased: isMemberDeceased(node),
       highlighted: hlSet.has(id),
       totalChildren,
       descendantCount: countDescendants(node),
@@ -395,24 +450,34 @@ const layout = computed(() => {
         childCursorX += chW + GAP_X
       })
 
-      // Orthogonal connector geometry: parent stem -> horizontal bus -> child stems
       const parentBottomY = y + NODE_H
       const minChildY = Math.min(...placedChildren.map((c) => c.y))
-      const busY = Math.round(parentBottomY + Math.max(18, (minChildY - parentBottomY) / 2))
+      const busY = Math.round(parentBottomY + Math.max(22, (minChildY - parentBottomY) / 2))
       const anyChildHL = placedChildren.some((c) => c.highlighted)
       const parentHL = ln.highlighted && anyChildHL
+      const thick = parentHL ? 3 : LINE_THICK
 
-      // 1. Vertical stem down from parent
+      // 1. Vertical stem from parent
       segments.push({
         id: `p-${id}`,
-        x: Math.round(cx - LINE_THICK / 2),
+        x: Math.round(cx - thick / 2),
         y: parentBottomY,
-        w: LINE_THICK,
+        w: thick,
         h: Math.max(2, busY - parentBottomY),
         highlighted: parentHL
       })
 
-      // 2. Horizontal bus connecting all children (and parent cx)
+      // Junction dot at branch split
+      if (placedChildren.length > 1) {
+        junctions.push({
+          id: `j-${id}`,
+          x: Math.round(cx),
+          y: busY,
+          highlighted: parentHL
+        })
+      }
+
+      // 2. Horizontal bus bar
       const xs = placedChildren.map((c) => c.cx).concat([cx])
       const minX = Math.min(...xs)
       const maxX = Math.max(...xs)
@@ -420,21 +485,22 @@ const layout = computed(() => {
         segments.push({
           id: `bus-${id}`,
           x: Math.round(minX),
-          y: busY,
-          w: Math.round(maxX - minX + LINE_THICK),
-          h: LINE_THICK,
+          y: Math.round(busY - thick / 2),
+          w: Math.round(maxX - minX + thick),
+          h: thick,
           highlighted: parentHL
         })
       }
 
-      // 3. Individual child vertical drop stems
+      // 3. Drop stems into each child
       placedChildren.forEach((c) => {
         const segHL = ln.highlighted && c.highlighted
+        const cThick = segHL ? 3 : LINE_THICK
         segments.push({
           id: `c-${id}-${c.id}`,
-          x: Math.round(c.cx - LINE_THICK / 2),
+          x: Math.round(c.cx - cThick / 2),
           y: busY,
-          w: LINE_THICK,
+          w: cThick,
           h: Math.max(2, c.y - busY),
           highlighted: segHL
         })
@@ -448,36 +514,41 @@ const layout = computed(() => {
   roots.forEach((root) => {
     const rw = widthCache.get(root._id || root.name) || NODE_W
     placeNode(root, rootCursorX, minGen)
-    rootCursorX += rw + GAP_X * 1.5
+    rootCursorX += rw + GAP_X * 1.4
   })
 
   const genRows = Array.from(genSet)
     .sort((a, b) => a - b)
-    .map((g) => ({
-      generation: g,
-      label: getRelativeGenerationLabel(g, myGen).replace(/（.*）/, ''),
-      y: PAD_TOP + (g - minGen) * ROW_H + NODE_H / 2
-    }))
+    .map((g) => {
+      const fullLabel = getRelativeGenerationLabel(g, myGen)
+      const parts = fullLabel.split(' · ')
+      return {
+        generation: g,
+        subLabel: parts[1] ? parts[1].replace(/（.*）/, '') : '',
+        bandTop: PAD_TOP + (g - minGen) * ROW_H - 12
+      }
+    })
 
   return {
     nodes,
     segments,
+    junctions,
     genRows,
     width: Math.max(360, Math.round(maxRight + PAD_RIGHT)),
-    height: Math.max(420, Math.round(maxBottom + PAD_BOTTOM))
+    height: Math.max(460, Math.round(maxBottom + PAD_BOTTOM))
   }
 })
 
 const zoomIn = () => {
-  scale.value = Math.min(1.35, Number((scale.value + 0.15).toFixed(2)))
+  scale.value = Math.min(1.3, Number((scale.value + 0.14).toFixed(2)))
 }
 
 const zoomOut = () => {
-  scale.value = Math.max(0.55, Number((scale.value - 0.15).toFixed(2)))
+  scale.value = Math.max(0.54, Number((scale.value - 0.14).toFixed(2)))
 }
 
 const resetZoom = () => {
-  scale.value = 0.95
+  scale.value = 0.92
   scrollLeft.value = 0
   scrollTop.value = 0
 }
@@ -485,7 +556,7 @@ const resetZoom = () => {
 const scrollToNode = (memberId: string) => {
   const target = layout.value.nodes.find((n) => n.id === memberId)
   if (!target) return
-  scrollLeft.value = Math.max(0, Math.round(target.cx * scale.value - 170))
+  scrollLeft.value = Math.max(0, Math.round(target.cx * scale.value - 175))
   scrollTop.value = Math.max(0, Math.round(target.y * scale.value - 120))
 }
 
@@ -545,11 +616,12 @@ watch(
   position: relative;
   display: flex;
   flex-direction: column;
-  background: #F4F0E8;
-  border-radius: 24rpx;
+  background: #FBF8F1;
+  border-radius: 28rpx;
   overflow: hidden;
-  border: 2rpx solid #E7E0D4;
-  margin: 0 24rpx 24rpx;
+  border: 2rpx solid #E4DAC8;
+  box-shadow: 0 10rpx 32rpx rgba(64, 52, 34, 0.08);
+  margin: 0 24rpx 28rpx;
 }
 
 .canvas-toolbar {
@@ -557,180 +629,280 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding: 16rpx 20rpx;
-  background: #FFFFFF;
-  border-bottom: 1rpx solid #EFEAE2;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF7F0 100%);
+  border-bottom: 1rpx solid #ECE4D6;
   gap: 12rpx;
 }
 
-.zoom-controls,
+.zoom-capsule {
+  display: flex;
+  align-items: center;
+  background: #F2EDE3;
+  border: 1rpx solid #E3D9C7;
+  border-radius: 999rpx;
+  padding: 4rpx 6rpx;
+}
+
+.cap-btn {
+  width: 48rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active { background: #E3DACB; }
+}
+
+.cap-btn-text {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #3C352B;
+}
+
+.cap-divider {
+  width: 1rpx;
+  height: 22rpx;
+  background: #DCD2C0;
+}
+
+.zoom-label {
+  font-size: 22rpx;
+  color: #5E5345;
+  min-width: 74rpx;
+  text-align: center;
+  font-weight: 700;
+}
+
 .action-controls {
   display: flex;
   align-items: center;
   gap: 10rpx;
 }
 
-.tool-btn {
-  min-width: 56rpx;
-  height: 52rpx;
-  padding: 0 14rpx;
-  border-radius: 12rpx;
-  background: #F4F1EC;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  &:active {
-    background: #E5E0D7;
-  }
-}
-
-.tool-btn-text {
-  font-size: 24rpx;
-  font-weight: 600;
-  color: #333;
-}
-
-.zoom-label {
-  font-size: 23rpx;
-  color: #666;
-  min-width: 72rpx;
-  text-align: center;
-  font-weight: 600;
-}
-
 .tool-pill {
-  height: 52rpx;
+  height: 50rpx;
   padding: 0 18rpx;
-  border-radius: 26rpx;
-  background: #E8F5ED;
+  border-radius: 999rpx;
   display: flex;
   align-items: center;
   justify-content: center;
+
+  &.jade {
+    background: #E8F5EC;
+    border: 1rpx solid #C4E3CE;
+  }
+
+  &.neutral {
+    background: #F2EDE3;
+    border: 1rpx solid #E2D9C9;
+  }
 
   &.active {
     background: #2D8B4E;
-    .tool-pill-text { color: #FFFFFF; }
   }
+
+  &:active { opacity: 0.8; }
 }
 
 .tool-pill-text {
-  font-size: 23rpx;
-  font-weight: 600;
-  color: #2D8B4E;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #237444;
+
+  &.dark { color: #5C5245; }
+  &.white { color: #FFFFFF; }
 }
 
 .tree-scroll-view {
   width: 100%;
-  height: 760rpx;
-  background-image: radial-gradient(rgba(45, 139, 78, 0.1) 1px, transparent 1px);
-  background-size: 20px 20px;
+  height: 820rpx;
+  background: linear-gradient(180deg, #FBF8F1 0%, #F5EFE3 100%);
 }
 
-.tree-stage-outer {
-  position: relative;
-}
-
+.tree-stage-outer,
 .tree-stage-inner {
   position: relative;
 }
 
-.gen-guide-row {
+.gen-band {
   position: absolute;
   left: 0;
   display: flex;
   align-items: center;
   pointer-events: none;
-  transform: translateY(-50%);
+  border-bottom: 1px dashed rgba(178, 162, 134, 0.28);
+
+  &.is-alt {
+    background: rgba(236, 227, 210, 0.28);
+  }
 }
 
-.gen-badge {
-  margin-left: 8px;
-  padding: 4px 8px;
-  border-radius: 10px;
-  background: rgba(45, 139, 78, 0.12);
-  border: 1px solid rgba(45, 139, 78, 0.25);
+.gen-tag-pill {
+  margin-left: 12px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.92);
+  border: 1px solid #DFD3BE;
+  box-shadow: 0 2px 8px rgba(72, 58, 36, 0.06);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 66px;
 }
 
-.gen-badge-text {
-  font-size: 11px;
-  font-weight: 600;
-  color: #2D8B4E;
-  white-space: nowrap;
+.gen-tag-num {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2D6B44;
+  line-height: 1.25;
 }
 
-.gen-guide-line {
-  flex: 1;
-  height: 1px;
-  margin-left: 8px;
-  border-top: 1px dashed rgba(45, 139, 78, 0.12);
+.gen-tag-sub {
+  font-size: 10px;
+  color: #8E7F69;
+  margin-top: 2px;
 }
 
 .connector-seg {
   position: absolute;
-  background: #B9C8BE;
+  background: #C6B79D;
+  border-radius: 2px;
   pointer-events: none;
   transition: background-color 0.2s, opacity 0.2s;
 
   &.is-highlighted {
     background: #2D8B4E;
+    box-shadow: 0 0 6px rgba(45, 139, 78, 0.35);
     z-index: 2;
   }
 
   &.is-dimmed {
-    opacity: 0.25;
+    opacity: 0.22;
+  }
+}
+
+.junction-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #FBF8F1;
+  border: 2px solid #B6A487;
+  pointer-events: none;
+  z-index: 2;
+
+  &.is-highlighted {
+    background: #2D8B4E;
+    border-color: #2D8B4E;
+    z-index: 3;
+  }
+
+  &.is-dimmed {
+    opacity: 0.22;
   }
 }
 
 .tree-node-card {
   position: absolute;
   background: #FFFFFF;
-  border-radius: 14px;
-  border: 2px solid #E5DFD5;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-radius: 16px;
+  border: 1.5px solid #E5DAC7;
+  box-shadow: 0 6px 16px rgba(68, 54, 34, 0.08);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 6px;
+  padding: 12px 8px 10px;
+  overflow: visible;
   z-index: 3;
-  transition: transform 0.16s ease, opacity 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.16s ease, opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 
   &:active {
     transform: scale(0.96);
   }
 
+  .card-top-bar {
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    height: 3.5px;
+    border-radius: 0 0 4px 4px;
+    background: #C7B28E;
+  }
+
+  &.gender-male {
+    border-color: #CBE2D3;
+    .card-top-bar { background: linear-gradient(90deg, #3A9E62, #2D8B4E); }
+  }
+
+  &.gender-female {
+    border-color: #F0CED9;
+    .card-top-bar { background: linear-gradient(90deg, #E68AA4, #D96B8A); }
+  }
+
+  &.is-deceased {
+    background: #F7F6F3;
+    border-color: #D2D5D2;
+    .card-top-bar { background: #8B9690; }
+  }
+
   &.is-self {
-    border-color: #2D8B4E;
-    background: #F6FBF8;
+    background: linear-gradient(180deg, #F6FCF8 0%, #FFFFFF 100%);
+    border: 2px solid #2D8B4E;
+    box-shadow: 0 8px 22px rgba(45, 139, 78, 0.18);
   }
 
   &.is-selected {
-    border-color: #D98A2B;
-    box-shadow: 0 6px 18px rgba(217, 138, 43, 0.25);
-    z-index: 5;
+    border: 2px solid #D98A2B;
+    box-shadow: 0 10px 24px rgba(217, 138, 43, 0.26);
+    z-index: 6;
   }
 
   &.is-highlighted {
-    border-color: #2D8B4E;
-    box-shadow: 0 6px 18px rgba(45, 139, 78, 0.24);
-    z-index: 4;
+    border: 2px solid #2D8B4E;
+    box-shadow: 0 8px 22px rgba(45, 139, 78, 0.24);
+    z-index: 5;
   }
 
   &.is-dimmed {
-    opacity: 0.32;
+    opacity: 0.28;
   }
 }
 
+.self-ribbon {
+  position: absolute;
+  top: -10px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2D8B4E, #45A868);
+  box-shadow: 0 2px 6px rgba(45, 139, 78, 0.3);
+}
+
+.self-ribbon-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.node-avatar-ring {
+  padding: 2.5px;
+  border-radius: 50%;
+  background: #F5F0E6;
+  margin-bottom: 6px;
+}
+
 .node-avatar-circle {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  margin-bottom: 5px;
-  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
 .node-avatar-img {
@@ -738,42 +910,47 @@ watch(
   height: 100%;
 }
 
-.node-avatar-emoji {
-  font-size: 20px;
+.node-avatar-surname {
+  font-size: 19px;
+  font-weight: 700;
+  color: #FFFFFF;
 }
 
 .node-name-line {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   max-width: 100%;
-  gap: 3px;
 }
 
 .node-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
-  color: #222;
-  max-width: 78px;
+  color: #1F2421;
+  max-width: 88px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.node-self-tag {
-  font-size: 10px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: #2D8B4E;
-  color: #FFFFFF;
-  flex-shrink: 0;
+.memorial-dot {
+  font-size: 11px;
 }
 
-.node-relation {
-  font-size: 11px;
-  color: #777;
-  margin-top: 2px;
-  max-width: 96px;
+.node-rel-pill {
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F4EFE5;
+  max-width: 102px;
+}
+
+.node-rel-text {
+  font-size: 10.5px;
+  color: #746755;
+  font-weight: 600;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -786,20 +963,26 @@ watch(
   transform: translateX(-50%);
   min-width: 24px;
   height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: #2D8B4E;
-  border: 2px solid #FFFFFF;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1.5px solid #2D8B4E;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 6;
+  z-index: 7;
+
+  &.is-collapsed {
+    background: #2D8B4E;
+    .collapse-chip-text { color: #FFFFFF; }
+  }
 }
 
 .collapse-chip-text {
   font-size: 11px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: #2D8B4E;
   line-height: 1;
 }
 
@@ -807,10 +990,34 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18rpx 20rpx;
+  padding: 18rpx 22rpx;
   background: #FFFFFF;
-  border-top: 1rpx solid #EFEAE2;
+  border-top: 1rpx solid #ECE4D6;
   gap: 12rpx;
+}
+
+.selected-left {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.sel-avatar {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sel-avatar-text {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #FFFFFF;
 }
 
 .selected-info {
@@ -827,8 +1034,11 @@ watch(
 
 .selected-meta {
   font-size: 22rpx;
-  color: #777;
+  color: #7A7064;
   margin-top: 2rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .selected-actions {
@@ -840,7 +1050,7 @@ watch(
 
 .sel-btn {
   padding: 12rpx 22rpx;
-  border-radius: 28rpx;
+  border-radius: 999rpx;
 
   &.ghost {
     background: #FFF6E8;
@@ -856,18 +1066,48 @@ watch(
 
 .sel-btn-text {
   font-size: 24rpx;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .canvas-legend {
-  padding: 14rpx 20rpx;
-  background: #FAF8F4;
-  border-top: 1rpx solid #EFEAE2;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14rpx 22rpx;
+  background: #FAF7F0;
+  border-top: 1rpx solid #ECE4D6;
+  gap: 12rpx;
 }
 
-.legend-text {
-  font-size: 22rpx;
-  color: #888;
+.legend-dots {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.ld-item {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.ld-swatch {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+
+  &.male { background: #2D8B4E; }
+  &.female { background: #D96B8A; }
+  &.self { background: #D98A2B; }
+}
+
+.ld-text {
+  font-size: 21rpx;
+  color: #746755;
+}
+
+.legend-tip {
+  font-size: 21rpx;
+  color: #8C8070;
 }
 </style>

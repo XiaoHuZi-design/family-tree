@@ -50,7 +50,12 @@
       </view>
       <view v-else class="dup-list">
         <view v-for="grp in duplicateGroups" :key="grp.name" class="dup-group">
-          <text class="dup-name">「{{ grp.name }}」共出现 {{ grp.items.length }} 次</text>
+          <view class="dup-group-head">
+            <text class="dup-name">「{{ grp.name }}」共出现 {{ grp.items.length }} 次</text>
+            <view v-if="canManage && grp.items.length >= 2" class="merge-mini-btn" @tap="mergeGroupPair(grp.items)">
+              <text class="merge-mini-text">🔀 一键合并</text>
+            </view>
+          </view>
           <view class="dup-items">
             <view
               v-for="m in grp.items"
@@ -64,6 +69,12 @@
             </view>
           </view>
         </view>
+      </view>
+
+      <!-- 手动合并任意两位重复成员（即使名字写法不同，如“外婆”和“王桂花”） -->
+      <view v-if="canManage && allMembers.length >= 2" class="manage-row" @tap="openManualMerge">
+        <text class="manage-label">🔀 手动合并重复成员（跨名称也支持）</text>
+        <text class="manage-arrow">›</text>
       </view>
     </view>
 
@@ -266,6 +277,67 @@ const editFamilyDesc = () => {
 const openMemberDetail = (id?: string) => {
   if (!id) return
   uni.navigateTo({ url: `/pages/member/member-detail?id=${id}` })
+}
+
+const executeMerge = (keep: FamilyMember, remove: FamilyMember) => {
+  uni.showModal({
+    title: '确认无损合并为同一人',
+    content: `保留「${keep.name}」（第${keep.generation}代），并将「${remove.name}」（第${remove.generation}代）的资料与子女关系自动归并过来后移除重复卡片，确定继续？`,
+    confirmText: '确认合并',
+    confirmColor: '#2D8B4E',
+    success: async (res) => {
+      if (!res.confirm || !keep._id || !remove._id) return
+      uni.showLoading({ title: '正在合并...', mask: true })
+      try {
+        await familyApi.mergeDuplicateMembers({
+          familyId: activeFamilyId.value,
+          keepMemberId: keep._id,
+          removeMemberId: remove._id
+        })
+        await loadData()
+        uni.hideLoading()
+        uni.showToast({ title: '已无损合并为同一人', icon: 'success' })
+      } catch (e: any) {
+        uni.hideLoading()
+        uni.showToast({ title: e?.message || '合并失败', icon: 'none' })
+      }
+    }
+  })
+}
+
+const mergeGroupPair = (items: FamilyMember[]) => {
+  if (items.length < 2) return
+  // 优先保留已认领或族主卡片
+  const sorted = [...items].sort((a, b) => {
+    const score = (m: FamilyMember) => (m.role === 'owner' ? 3 : m.userId ? 2 : 1)
+    return score(b) - score(a)
+  })
+  executeMerge(sorted[0], sorted[1])
+}
+
+const openManualMerge = () => {
+  const candidates = allMembers.value.filter(m => !!m._id)
+  if (candidates.length < 2) return
+  const labels = candidates.map(m => `${m.name}（第${m.generation}代 · ${m.relation || '成员'}）`)
+  uni.showActionSheet({
+    title: '第1步：选择要「保留」的主卡片',
+    itemList: labels.slice(0, 6),
+    success: (res1) => {
+      const keep = candidates[res1.tapIndex]
+      const others = candidates.filter(m => m._id !== keep._id && m.role !== 'owner')
+      if (!others.length) {
+        uni.showToast({ title: '没有可合并的其他成员', icon: 'none' })
+        return
+      }
+      uni.showActionSheet({
+        title: `第2步：选择要合并到「${keep.name}」并移除的重复卡`,
+        itemList: others.slice(0, 6).map(m => `${m.name}（第${m.generation}代 · ${m.relation || '成员'}）`),
+        success: (res2) => {
+          executeMerge(keep, others[res2.tapIndex])
+        }
+      })
+    }
+  })
 }
 
 const handleManageMemberRole = (m: FamilyMember) => {
@@ -520,12 +592,32 @@ onShow(() => {
   border-radius: 16rpx;
   padding: 16rpx 18rpx;
 
+  .dup-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12rpx;
+    margin-bottom: 10rpx;
+  }
+
   .dup-name {
     display: block;
     font-size: 26rpx;
     font-weight: 700;
     color: #9A5508;
-    margin-bottom: 10rpx;
+  }
+
+  .merge-mini-btn {
+    padding: 6rpx 16rpx;
+    border-radius: 20rpx;
+    background: #2D8B4E;
+    flex-shrink: 0;
+  }
+
+  .merge-mini-text {
+    font-size: 22rpx;
+    color: #FFFFFF;
+    font-weight: 600;
   }
 
   .dup-items {

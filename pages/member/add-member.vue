@@ -12,6 +12,23 @@
           <input class="form-input" v-model="form.name" placeholder="请输入新成员姓名" maxlength="20" />
         </view>
 
+        <!-- 实时防重复成员提醒卡（避免同一个人被反复添加） -->
+        <view v-if="!isEdit && suspectedDuplicates.length > 0" class="dup-alert-box">
+          <text class="dup-alert-title">⚠️ 家族中已存在疑似同一人，请勿重复添加</text>
+          <text class="dup-alert-desc">
+            例如“我的外婆”和“妈妈的母亲”是同一位长辈，直接点「关联为同一人」即可补齐血缘连线，不会生成双份卡片。
+          </text>
+          <view v-for="cand in suspectedDuplicates" :key="cand.id" class="dup-cand-row">
+            <view class="dup-cand-info">
+              <text class="dup-cand-name">{{ cand.name }}（第{{ cand.generation }}代）</text>
+              <text class="dup-cand-sub">{{ cand.relation || '家族成员' }} · {{ cand.reason }}</text>
+            </view>
+            <view class="dup-link-btn" @tap="handleLinkExisting(cand)">
+              <text class="dup-link-text">🔗 关联同一人</text>
+            </view>
+          </view>
+        </view>
+
         <view v-if="existingMembers.length > 0" class="form-item">
           <text class="form-label">参照亲属</text>
           <picker :range="refMemberOptions" :value="refMemberIndex" @change="onRefMemberChange">
@@ -154,6 +171,13 @@ interface SimpleMember {
   userId: string
   name: string
   generation: number
+  relation: string
+  gender: number
+  parentId: string
+}
+
+interface DuplicateCandidate extends SimpleMember {
+  reason: string
 }
 
 const existingMembers = ref<SimpleMember[]>([])
@@ -226,6 +250,98 @@ const kinshipPreview = computed(() => {
 
 const canSubmit = computed(() => form.value.name.trim().length > 0 && !submitting.value)
 
+// 实时检测疑似重复成员：1) 精确同名  2) 唯一长辈关系同辈同性别冲突（如“我的外婆”与“妈妈的母亲”）
+const UNIQUE_ELDER_RELATIONS = new Set(['父亲', '母亲', '爷爷', '奶奶', '外公', '外婆', '太爷爷', '太奶奶'])
+
+const suspectedDuplicates = computed<DuplicateCandidate[]>(() => {
+  if (isEdit.value) return []
+  const inputName = form.value.name.trim()
+  const rel = selectedPureRelation.value
+  const refM = selectedRefMember.value
+  const opt = rel ? findRelationOption(rel) : undefined
+  const targetGen = refM && opt ? refM.generation + opt.offset : null
+  const inferredGender = form.value.gender || opt?.gender || 0
+
+  const result: DuplicateCandidate[] = []
+  const seen = new Set<string>()
+
+  // 1. 同名精准命中
+  if (inputName) {
+    for (const m of existingMembers.value) {
+      if (m.name.trim() === inputName) {
+        seen.add(m.id)
+        result.push({ ...m, reason: '姓名完全一致' })
+      }
+    }
+  }
+
+  // 2. 唯一长辈位冲突（如参照人已有父/母，或目标辈分已有同性别唯一长辈如外婆/奶奶/爷爷/外公）
+  if (rel && UNIQUE_ELDER_RELATIONS.has(rel) && refM && targetGen !== null) {
+    // 2a) 若正在添加参照人的父亲/母亲，且参照人已挂有 parentId
+    if ((rel === '父亲' || rel === '母亲') && refM.parentId) {
+      const p = existingMembers.value.find(m => m.id === refM.parentId)
+      if (p && !seen.has(p.id) && (!inferredGender || !p.gender || p.gender === inferredGender)) {
+        seen.add(p.id)
+        result.push({ ...p, reason: `${refM.name} 已有直系长辈连线` })
+      }
+    }
+    // 2b) 目标辈分里已经存在带“外婆/外公/爷爷/奶奶/母亲/父亲”等称谓的同性别长辈
+    for (const m of existingMembers.value) {
+      if (seen.has(m.id) || m.id === refM.id) continue
+      if (m.generation !== targetGen) continue
+      if (inferredGender && m.gender && m.gender !== inferredGender) continue
+      const relStr = m.relation || ''
+      const isSameRole =
+        (rel === '母亲' && /外婆|姥姥|奶奶|祖母|母亲|妈妈/.test(relStr)) ||
+        (rel === '父亲' && /外公|姥爷|爷爷|祖父|父亲|爸爸/.test(relStr)) ||
+        (rel === '外婆' && /外婆|姥姥|母亲|妈妈/.test(relStr)) ||
+        (rel === '外公' && /外公|姥爷|父亲|爸爸/.test(relStr)) ||
+        (rel === '奶奶' && /奶奶|祖母|母亲|妈妈/.test(relStr)) ||
+        (rel === '爷爷' && /爷爷|祖父|父亲|爸爸/.test(relStr))
+      if (isSameRole) {
+        seen.add(m.id)
+        result.push({ ...m, reason: `同在第${m.generation}代，疑似同一位长辈` })
+      }
+    }
+  }
+
+  return result.slice(0, 4)
+})
+
+const handleLinkExisting = async (cand: DuplicateCandidate) => {
+  if (!selectedRefMember.value || !selectedPureRelation.value) {
+    uni.showModal({
+      title: '直接查看已有成员',
+      content: `「${cand.name}」已在家族树第${cand.generation}代中。若要补齐 Ta 与某位亲人的血缘关系，请先选择上方「参照亲属」与「称谓」，再点「关联同一人」；或直接前往查看 Ta 的资料。`,
+      confirmText: '查看资料',
+      confirmColor: '#2D8B4E',
+      success: (res) => {
+        if (res.confirm) {
+          uni.redirectTo({ url: `/pages/member/member-detail?id=${cand.id}` })
+        }
+      }
+    })
+    return
+  }
+
+  uni.showLoading({ title: '正在关联同一人...', mask: true })
+  try {
+    await familyApi.linkExistingMember({
+      familyId: getCurrentFamilyId(),
+      existingMemberId: cand.id,
+      relativeToMemberId: selectedRefMember.value.id,
+      relation: selectedPureRelation.value
+    })
+    await store.fetchFamilyTree()
+    uni.hideLoading()
+    uni.showToast({ title: '已关联为同一人，未重复创建', icon: 'none', duration: 2200 })
+    setTimeout(() => { uni.navigateBack() }, 900)
+  } catch (e: any) {
+    uni.hideLoading()
+    uni.showToast({ title: e?.message || '关联失败', icon: 'none' })
+  }
+}
+
 const selectRelation = (rel: string) => {
   selectedPureRelation.value = rel
   form.value.relation = rel
@@ -290,7 +406,10 @@ const flattenTree = (nodes: any[]): SimpleMember[] => {
         id: node._id,
         userId: node.userId || '',
         name: node.name || '',
-        generation: node.generation || 1
+        generation: node.generation || 1,
+        relation: node.relation || '',
+        gender: node.gender || 0,
+        parentId: node.parentId || ''
       })
     }
     if (node.children?.length) result.push(...flattenTree(node.children))
@@ -350,6 +469,23 @@ const handleSubmit = async () => {
     return
   }
 
+  let allowDuplicate = false
+  if (!isEdit.value && suspectedDuplicates.value.length > 0) {
+    const first = suspectedDuplicates.value[0]
+    const confirmRes: any = await new Promise((resolve) => {
+      uni.showModal({
+        title: '疑似重复添加同一人',
+        content: `家族中已有「${first.name}」（第${first.generation}代 · ${first.relation || '成员'}）。如果是同一个人，请取消并点击上方「🔗 关联同一人」；只有确认是同族不同人时再点「仍要新建」。`,
+        confirmText: '仍要新建',
+        cancelText: '返回关联',
+        confirmColor: '#D97706',
+        success: resolve
+      })
+    })
+    if (!confirmRes.confirm) return
+    allowDuplicate = true
+  }
+
   submitting.value = true
   uni.showLoading({ title: isEdit.value ? '保存中...' : '添加并排辈中...', mask: true })
 
@@ -362,7 +498,8 @@ const handleSubmit = async () => {
       name: form.value.name.trim(),
       phone: form.value.phone.trim(),
       wechat: form.value.wechat.trim(),
-      familyId: familyId || undefined
+      familyId: familyId || undefined,
+      allowDuplicate
     }
 
     if (useKinship) {
@@ -548,6 +685,78 @@ const handleSubmit = async () => {
 
 .form-picker.muted {
   color: #999;
+}
+
+.dup-alert-box {
+  margin: 18rpx 0 10rpx;
+  padding: 20rpx;
+  border-radius: 16rpx;
+  background: #FFFBF0;
+  border: 2rpx solid #F3D19C;
+
+  .dup-alert-title {
+    display: block;
+    font-size: 26rpx;
+    font-weight: 700;
+    color: #B45309;
+    margin-bottom: 6rpx;
+  }
+
+  .dup-alert-desc {
+    display: block;
+    font-size: 22rpx;
+    color: #8A5A1A;
+    line-height: 1.5;
+    margin-bottom: 14rpx;
+  }
+
+  .dup-cand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12rpx;
+    padding: 14rpx 16rpx;
+    border-radius: 12rpx;
+    background: #FFFFFF;
+    border: 1rpx solid #F2DFC0;
+    margin-bottom: 10rpx;
+
+    &:last-child { margin-bottom: 0; }
+  }
+
+  .dup-cand-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dup-cand-name {
+    display: block;
+    font-size: 26rpx;
+    font-weight: 700;
+    color: #2C2C2C;
+  }
+
+  .dup-cand-sub {
+    display: block;
+    font-size: 21rpx;
+    color: #7A6E61;
+    margin-top: 2rpx;
+  }
+
+  .dup-link-btn {
+    padding: 10rpx 18rpx;
+    border-radius: 24rpx;
+    background: #2D8B4E;
+    flex-shrink: 0;
+
+    &:active { opacity: 0.85; }
+  }
+
+  .dup-link-text {
+    font-size: 23rpx;
+    color: #FFFFFF;
+    font-weight: 600;
+  }
 }
 
 .remark-input {
