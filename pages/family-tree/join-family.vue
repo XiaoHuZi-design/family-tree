@@ -1,5 +1,5 @@
 <template>
-  <view class="join-page">
+  <view class="join-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <!-- 第一步：输入或核对邀请码 -->
     <view class="card">
       <view class="card-title">输入家族邀请码</view>
@@ -121,10 +121,12 @@
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { type FamilyPreview } from '@/api/family'
 import { RELATION_OPTIONS, findRelationOption } from '@/utils/kinship'
 
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
 
 const inviteCode = ref('')
 const lookingUp = ref(false)

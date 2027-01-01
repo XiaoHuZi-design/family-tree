@@ -1,8 +1,8 @@
 {
-  "versionName": "1.0.1",
-  "versionCode": 101,
+  "versionName": "1.1.0",
+  "versionCode": 110,
   "forceUpdate": false,
-  "notes": "v1.0.1 更新内容：\n1. 全新设计家族树专属 App 桌面图标与清晰线性底部导航图标\n2. 修复部分弹窗、输入框、选择器和提示条文字遮挡与截断问题\n3. 新增 App 启动自动检测更新与「我的 → 检查更新」",
-  "apkUrl": "https://ht-libra.top/family-tree/family-tree-v1.0.1.apk",
+  "notes": "v1.1.0 重磅更新：\n1. 新增可视化血缘树图（父子折线、缩放控制、分支折叠与一键高亮直系血脉）\n2. 新增「长辈大字模式」适老化开关与全站骨架屏加载体验\n3. 新增家族数据看板、出生/追思日期录入与 30 天内亲友生日/追思提醒\n4. 新增智能中文亲属称谓计算器与成员直系血脉快捷跳转\n5. 新增一键生成古风族谱长图、纯文本世系谱与 JSON 数据备份\n6. 升级家族管理：支持成员查重体检、管理员任免与族主移交",
+  "apkUrl": "https://ht-libra.top/family-tree/family-tree-v1.1.0.apk",
   "downloadPage": "https://ht-libra.top/family-tree/"
 }

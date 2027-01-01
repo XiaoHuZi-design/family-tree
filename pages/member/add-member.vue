@@ -1,5 +1,5 @@
 <template>
-  <view class="add-member-page">
+  <view class="add-member-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <view class="form-section">
       <!-- 智能亲属排辈卡片 -->
       <view class="form-card kinship-card">
@@ -139,11 +139,13 @@
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { getCurrentFamilyId } from '@/api/family'
 import { chooseMapLocation } from '@/utils/map-helper'
 import { RELATION_OPTIONS, findRelationOption } from '@/utils/kinship'
 
 const store = useFamilyStore()
+const settingsStore = useSettingsStore()
 const isEdit = ref(false)
 const editId = ref('')
 
