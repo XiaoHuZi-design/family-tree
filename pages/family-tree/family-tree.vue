@@ -56,7 +56,7 @@
         </text>
       </view>
 
-      <!-- Search Bar -->
+      <!-- Search Bar + View Mode Switcher -->
       <view class="search-bar">
         <view class="search-box">
           <text class="search-icon">🔍</text>
@@ -70,6 +70,22 @@
             confirm-type="search"
           />
           <text v-if="keyword" class="search-clear" @tap="clearSearch">✕</text>
+        </view>
+        <view class="view-switcher">
+          <view
+            class="switch-pill"
+            :class="{ active: viewMode === 'cards' }"
+            @tap="setViewMode('cards')"
+          >
+            <text class="switch-text">📋 分辈</text>
+          </view>
+          <view
+            class="switch-pill"
+            :class="{ active: viewMode === 'tree' }"
+            @tap="setViewMode('tree')"
+          >
+            <text class="switch-text">🌳 树图</text>
+          </view>
         </view>
       </view>
 
@@ -96,9 +112,20 @@
             <view class="card-text-wrap">
               <text class="card-name">{{ member.name }}</text>
               <text class="card-relation">{{ member.relation || '成员' }}</text>
+              <text class="locate-link" @tap.stop="locateInTree(member._id)">🌳 树图定位</text>
             </view>
           </view>
         </view>
+      </view>
+
+      <!-- Visual Lineage Tree Mode -->
+      <view v-else-if="viewMode === 'tree'" class="tree-mode-wrap">
+        <FamilyTreeCanvas
+          :tree-data="familyStore.familyTree"
+          :current-user-id="currentUserId"
+          :highlight-member-id="highlightMemberId"
+          @node-detail="onCanvasNodeDetail"
+        />
       </view>
 
       <!-- Generation Groups -->
@@ -144,6 +171,7 @@ import { useFamilyStore } from '@/stores/familyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { getCurrentFamilyId, type FamilyMember } from '@/api/family'
 import { getRelativeGenerationLabel, buildInviteShareText } from '@/utils/kinship'
+import FamilyTreeCanvas from '@/components/FamilyTreeCanvas/FamilyTreeCanvas.vue'
 
 interface GenerationGroup {
   generation: number
@@ -157,6 +185,28 @@ const settingsStore = useSettingsStore()
 const keyword = ref('')
 const searchResults = ref<FamilyMember[]>([])
 const hasFamily = ref(false)
+const viewMode = ref<'cards' | 'tree'>(
+  uni.getStorageSync('treeViewMode') === 'tree' ? 'tree' : 'cards'
+)
+const highlightMemberId = ref('')
+
+const setViewMode = (mode: 'cards' | 'tree') => {
+  viewMode.value = mode
+  uni.setStorageSync('treeViewMode', mode)
+}
+
+const locateInTree = (memberId?: string) => {
+  if (!memberId) return
+  keyword.value = ''
+  searchResults.value = []
+  familyStore.clearSearch()
+  highlightMemberId.value = memberId
+  setViewMode('tree')
+}
+
+const onCanvasNodeDetail = (member: FamilyMember) => {
+  if (member?._id) goDetail(member._id)
+}
 
 const storeLoading = computed(() => familyStore.loading)
 const familyName = computed(() => familyStore.familyName || '我的家族')
@@ -531,6 +581,50 @@ onShareAppMessage(() => ({
 
 .page-content {
   padding: 28rpx 28rpx 48rpx;
+}
+
+.view-switcher {
+  display: flex;
+  align-items: center;
+  background: #ECE7DF;
+  border-radius: 36rpx;
+  padding: 6rpx;
+  margin-top: 16rpx;
+}
+
+.switch-pill {
+  flex: 1;
+  height: 60rpx;
+  border-radius: 30rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &.active {
+    background: #FFFFFF;
+    box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.08);
+    .switch-text {
+      color: #2D8B4E;
+      font-weight: 700;
+    }
+  }
+}
+
+.switch-text {
+  font-size: 26rpx;
+  color: #666;
+}
+
+.tree-mode-wrap {
+  margin: 0 -28rpx;
+}
+
+.locate-link {
+  display: inline-block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #2D8B4E;
+  font-weight: 600;
 }
 
 .header-card {
