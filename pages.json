@@ -78,6 +78,14 @@
       }
     },
     {
+      "path": "pages/mine/family-export",
+      "style": {
+        "navigationBarTitleText": "族谱导出与备份",
+        "navigationBarBackgroundColor": "#2D8B4E",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
       "path": "pages/member/member-detail",
       "style": {
         "navigationBarTitleText": "成员详情",

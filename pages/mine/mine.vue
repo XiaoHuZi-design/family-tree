@@ -135,6 +135,7 @@ const menuItems = [
   { icon: '📝', label: '编辑个人资料', iconBg: 'linear-gradient(135deg, #4facfe, #00f2fe)', action: 'editProfile' },
   { icon: '🔐', label: '绑定手机号与密码（同步App）', iconBg: 'linear-gradient(135deg, #fa709a, #fee140)', action: 'bindPassword' },
   { icon: '👨‍👩‍👧', label: '家族管理与邀请码', iconBg: 'linear-gradient(135deg, #43e97b, #38f9d7)', action: 'familyManage' },
+  { icon: '🖼️', label: '族谱长图与数据备份', iconBg: 'linear-gradient(135deg, #ff9a9e, #fad0c4)', action: 'familyExport' },
   { icon: '📄', label: '用户协议与隐私政策', iconBg: 'linear-gradient(135deg, #f6d365, #fda085)', action: 'legal' },
   { icon: '🧹', label: '清除缓存', iconBg: 'linear-gradient(135deg, #667eea, #764ba2)', action: 'clearCache' },
   { icon: '🔄', label: '检查更新', iconBg: 'linear-gradient(135deg, #2D8B4E, #4CAF50)', action: 'checkUpdate' },
@@ -277,6 +278,9 @@ const handleMenu = (item: any) => {
       break
     case 'familyManage':
       uni.navigateTo({ url: '/pages/mine/family-manage' })
+      break
+    case 'familyExport':
+      uni.navigateTo({ url: '/pages/mine/family-export' })
       break
     case 'legal':
       uni.navigateTo({ url: '/pages/legal/agreement?type=privacy' })

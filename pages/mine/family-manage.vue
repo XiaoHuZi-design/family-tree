@@ -31,6 +31,10 @@
         <text class="manage-label">修改家族名称</text>
         <text class="manage-arrow">›</text>
       </view>
+      <view class="manage-row" @tap="goFamilyExport">
+        <text class="manage-label">🖼️ 导出族谱长图 / JSON 备份</text>
+        <text class="manage-arrow">›</text>
+      </view>
     </view>
 
     <!-- 我的家族列表（支持多家族切换） -->
@@ -185,6 +189,10 @@ const handleCreateFamily = () => {
 
 const handleJoinByCode = () => {
   uni.navigateTo({ url: '/pages/family-tree/join-family' })
+}
+
+const goFamilyExport = () => {
+  uni.navigateTo({ url: '/pages/mine/family-export' })
 }
 
 onShow(() => {
