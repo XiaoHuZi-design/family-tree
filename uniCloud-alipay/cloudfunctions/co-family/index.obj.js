@@ -1198,6 +1198,42 @@ module.exports = {
     }
   },
 
+  // 移交族主身份（仅现任族主可操作，目标成员须已绑定账号）
+  async transferOwnership(familyId, targetMemberId) {
+    const uid = await checkLogin(this);
+    if (!familyId || !targetMemberId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '参数不完整' });
+    }
+
+    const myMember = await checkFamilyMembership(uid, familyId);
+    checkFamilyRole(myMember, ROLES.OWNER);
+
+    if (myMember._id === targetMemberId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '您已是当前族主' });
+    }
+
+    const targetRes = await db.collection('familyMember').doc(targetMemberId).get();
+    if (!targetRes.data || !targetRes.data.length || targetRes.data[0].isDeleted || targetRes.data[0].familyId !== familyId) {
+      throw ({ code: ERROR_CODES.MEMBER_NOT_FOUND.code, message: ERROR_CODES.MEMBER_NOT_FOUND.message });
+    }
+
+    const target = targetRes.data[0];
+    if (!target.userId) {
+      throw ({ code: ERROR_CODES.PARAM_ERROR.code, message: '目标成员尚未认领账号，暂不可移交族主' });
+    }
+
+    const now = Date.now();
+    await db.collection('familyMember').doc(myMember._id).update({ role: ROLES.ADMIN, updateTime: now });
+    await db.collection('familyMember').doc(target._id).update({ role: ROLES.OWNER, updateTime: now });
+    await db.collection('family').doc(familyId).update({ ownerId: target.userId, updateTime: now });
+
+    return {
+      code: 0,
+      msg: '族主移交成功',
+      data: { newOwnerMemberId: target._id, newOwnerUserId: target.userId }
+    };
+  },
+
   _beforeError(err) {
     console.error('[co-family] error:', JSON.stringify(err));
     return {

@@ -1,5 +1,5 @@
 <template>
-  <view class="manage-page">
+  <view class="manage-page" :class="{ 'elder-mode': settingsStore.elderMode }">
     <!-- 当前家族卡片 -->
     <view v-if="currentFamily" class="card current-card">
       <view class="card-header">
@@ -17,11 +17,7 @@
           <view class="pill-btn primary" @tap="copyInviteCode">
             <text class="pill-text">复制邀请</text>
           </view>
-          <view
-            v-if="canManage"
-            class="pill-btn"
-            @tap="refreshInviteCode"
-          >
+          <view v-if="canManage" class="pill-btn" @tap="refreshInviteCode">
             <text class="pill-text-dark">刷新</text>
           </view>
         </view>
@@ -31,9 +27,66 @@
         <text class="manage-label">修改家族名称</text>
         <text class="manage-arrow">›</text>
       </view>
+      <view v-if="canManage" class="manage-row" @tap="editFamilyDesc">
+        <text class="manage-label">编辑家族简介 / 家训</text>
+        <text class="manage-arrow">›</text>
+      </view>
       <view class="manage-row" @tap="goFamilyExport">
         <text class="manage-label">🖼️ 导出族谱长图 / JSON 备份</text>
         <text class="manage-arrow">›</text>
+      </view>
+    </view>
+
+    <!-- 疑似重名 / 重复录入排查 -->
+    <view v-if="allMembers.length > 0" class="card">
+      <view class="section-head">
+        <text class="section-title">🔍 成员查重体检</text>
+        <text class="health-badge" :class="{ warn: duplicateGroups.length > 0 }">
+          {{ duplicateGroups.length > 0 ? `发现 ${duplicateGroups.length} 组重名` : '结构整洁' }}
+        </text>
+      </view>
+      <view v-if="duplicateGroups.length === 0" class="clean-tip">
+        <text class="clean-tip-text">✅ 当前 {{ allMembers.length }} 位家族成员中未发现重名重复录入。</text>
+      </view>
+      <view v-else class="dup-list">
+        <view v-for="grp in duplicateGroups" :key="grp.name" class="dup-group">
+          <text class="dup-name">「{{ grp.name }}」共出现 {{ grp.items.length }} 次</text>
+          <view class="dup-items">
+            <view
+              v-for="m in grp.items"
+              :key="m._id"
+              class="dup-chip"
+              @tap="openMemberDetail(m._id)"
+            >
+              <text class="dup-chip-text">
+                第{{ m.generation }}代 · {{ m.relation || '成员' }}{{ m.userId ? '（已认领）' : '' }} ›
+              </text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 成员权限管理（已认领成员） -->
+    <view v-if="claimedMembers.length > 0" class="card">
+      <view class="section-head">
+        <text class="section-title">👑 已入驻成员与角色（{{ claimedMembers.length }}）</text>
+        <text v-if="isOwner" class="owner-hint">点成员可管权限</text>
+      </view>
+      <view
+        v-for="m in claimedMembers"
+        :key="m._id"
+        class="member-role-row"
+        @tap="handleManageMemberRole(m)"
+      >
+        <view class="mr-left">
+          <text class="mr-name">{{ m.name }}</text>
+          <text class="mr-sub">第{{ m.generation }}代 · {{ m.relation || '成员' }}</text>
+        </view>
+        <view class="mr-right">
+          <text class="mr-badge" :class="m.role || 'member'">{{ roleLabel(m.role) }}</text>
+          <text v-if="isOwner && m.role !== 'owner'" class="mr-arrow">›</text>
+        </view>
       </view>
     </view>
 
@@ -73,17 +126,50 @@
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useFamilyStore } from '@/stores/familyStore'
-import familyApi, { getCurrentFamilyId, type FamilyInfo } from '@/api/family'
+import { useSettingsStore } from '@/stores/settingsStore'
+import familyApi, { getCurrentFamilyId, type FamilyInfo, type FamilyMember } from '@/api/family'
 import { buildInviteShareText } from '@/utils/kinship'
+import { flattenFamilyTree } from '@/utils/family-insights'
 
 const familyStore = useFamilyStore()
+const settingsStore = useSettingsStore()
+
 const currentFamily = ref<FamilyInfo | null>(null)
 const myFamilies = ref<FamilyInfo[]>([])
 const activeFamilyId = ref('')
 
+const isOwner = computed(() => {
+  const role = currentFamily.value?.myRole || currentFamily.value?.role
+  return role === 'owner'
+})
+
 const canManage = computed(() => {
   const role = currentFamily.value?.myRole || currentFamily.value?.role
   return role === 'owner' || role === 'admin'
+})
+
+const allMembers = computed(() => flattenFamilyTree(familyStore.familyTree || []))
+
+const claimedMembers = computed(() =>
+  allMembers.value
+    .filter((m) => !!m.userId || m.role === 'owner' || m.role === 'admin')
+    .sort((a, b) => {
+      const rank = (r?: string) => (r === 'owner' ? 0 : r === 'admin' ? 1 : 2)
+      return rank(a.role) - rank(b.role)
+    })
+)
+
+const duplicateGroups = computed(() => {
+  const bucket: Record<string, FamilyMember[]> = {}
+  for (const m of allMembers.value) {
+    const key = (m.name || '').trim()
+    if (!key) continue
+    if (!bucket[key]) bucket[key] = []
+    bucket[key].push(m)
+  }
+  return Object.keys(bucket)
+    .filter((name) => bucket[name].length > 1)
+    .map((name) => ({ name, items: bucket[name] }))
 })
 
 const roleLabel = (role?: string) => {
@@ -96,7 +182,8 @@ const loadData = async () => {
   activeFamilyId.value = getCurrentFamilyId()
   const [detail, list] = await Promise.all([
     activeFamilyId.value ? familyApi.getFamilyDetail(activeFamilyId.value) : Promise.resolve(null),
-    familyApi.getMyFamilies()
+    familyApi.getMyFamilies(),
+    activeFamilyId.value ? familyStore.fetchFamilyTree() : Promise.resolve()
   ])
   currentFamily.value = detail
   myFamilies.value = list || []
@@ -145,11 +232,93 @@ const editFamilyName = () => {
       try {
         await familyApi.updateFamily(activeFamilyId.value, { familyName: newName })
         currentFamily.value!.familyName = newName
-        await familyStore.fetchFamilyTree()
         await loadData()
         uni.showToast({ title: '修改成功', icon: 'success' })
       } catch (e: any) {
         uni.showToast({ title: e?.message || '修改失败', icon: 'none' })
+      }
+    }
+  })
+}
+
+const editFamilyDesc = () => {
+  if (!currentFamily.value) return
+  uni.showModal({
+    title: '编辑家族简介 / 家训',
+    editable: true,
+    content: currentFamily.value.description || '',
+    placeholderText: '例如：世代相传，家和万事兴',
+    confirmColor: '#2D8B4E',
+    success: async (res) => {
+      if (!res.confirm) return
+      const desc = (res.content || '').trim()
+      try {
+        await familyApi.updateFamily(activeFamilyId.value, { description: desc })
+        currentFamily.value!.description = desc
+        uni.showToast({ title: '简介已更新', icon: 'success' })
+      } catch (e: any) {
+        uni.showToast({ title: e?.message || '更新失败', icon: 'none' })
+      }
+    }
+  })
+}
+
+const openMemberDetail = (id?: string) => {
+  if (!id) return
+  uni.navigateTo({ url: `/pages/member/member-detail?id=${id}` })
+}
+
+const handleManageMemberRole = (m: FamilyMember) => {
+  if (!m._id) return
+  if (!isOwner.value || m.role === 'owner') {
+    openMemberDetail(m._id)
+    return
+  }
+
+  const isAdmin = m.role === 'admin'
+  const itemList = [
+    isAdmin ? '撤销管理员' : '设为管理员',
+    '移交族主身份',
+    '查看成员详情'
+  ]
+
+  uni.showActionSheet({
+    itemList,
+    success: async (res) => {
+      if (res.tapIndex === 0) {
+        const nextRole = isAdmin ? 'member' : 'admin'
+        try {
+          uni.showLoading({ title: '更新权限...', mask: true })
+          await familyApi.updateMember(m._id!, { role: nextRole })
+          await loadData()
+          uni.hideLoading()
+          uni.showToast({ title: isAdmin ? '已撤销管理员' : '已设为管理员', icon: 'success' })
+        } catch (e: any) {
+          uni.hideLoading()
+          uni.showToast({ title: e?.message || '设置失败', icon: 'none' })
+        }
+      } else if (res.tapIndex === 1) {
+        uni.showModal({
+          title: '确认移交族主',
+          content: `确定将族主身份移交给「${m.name}」吗？移交后您将变为管理员。`,
+          confirmText: '确认移交',
+          confirmColor: '#E74C3C',
+          success: async (modalRes) => {
+            if (!modalRes.confirm) return
+            try {
+              uni.showLoading({ title: '移交中...', mask: true })
+              await familyApi.transferOwnership(activeFamilyId.value, m._id!)
+              await loadData()
+              uni.hideLoading()
+              uni.showToast({ title: '族主移交成功', icon: 'success' })
+            } catch (e: any) {
+              uni.hideLoading()
+              uni.showToast({ title: e?.message || '移交失败', icon: 'none' })
+            }
+          }
+        })
+      } else if (res.tapIndex === 2) {
+        openMemberDetail(m._id)
       }
     }
   })
@@ -204,7 +373,7 @@ onShow(() => {
 .manage-page {
   min-height: 100vh;
   background: #F8F6F2;
-  padding: 24rpx;
+  padding: 24rpx 24rpx 60rpx;
 }
 
 .card {
@@ -264,10 +433,7 @@ onShow(() => {
     }
   }
 
-  .invite-actions {
-    display: flex;
-    gap: 12rpx;
-  }
+  .invite-actions { display: flex; gap: 12rpx; }
 
   .pill-btn {
     padding: 12rpx 22rpx;
@@ -297,11 +463,120 @@ onShow(() => {
   .manage-arrow { font-size: 36rpx; color: #CCC; }
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
 .section-title {
   font-size: 28rpx;
   font-weight: 600;
   color: #2C2C2C;
   margin-bottom: 16rpx;
+}
+
+.section-head .section-title {
+  margin-bottom: 0;
+}
+
+.health-badge {
+  font-size: 22rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 16rpx;
+  background: #E8F5EC;
+  color: #2D8B4E;
+  font-weight: 600;
+
+  &.warn {
+    background: #FFF3E0;
+    color: #D97706;
+  }
+}
+
+.owner-hint {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.clean-tip {
+  background: #F7FBF8;
+  border-radius: 14rpx;
+  padding: 18rpx 20rpx;
+
+  .clean-tip-text { font-size: 24rpx; color: #3D7350; }
+}
+
+.dup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.dup-group {
+  background: #FFFBF2;
+  border: 1rpx solid #F3DFB8;
+  border-radius: 16rpx;
+  padding: 16rpx 18rpx;
+
+  .dup-name {
+    display: block;
+    font-size: 26rpx;
+    font-weight: 700;
+    color: #9A5508;
+    margin-bottom: 10rpx;
+  }
+
+  .dup-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10rpx;
+  }
+
+  .dup-chip {
+    background: #FFFFFF;
+    border: 1rpx solid #EED5A8;
+    border-radius: 20rpx;
+    padding: 8rpx 16rpx;
+  }
+
+  .dup-chip-text {
+    font-size: 23rpx;
+    color: #5C4320;
+  }
+}
+
+.member-role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #F4F0EA;
+
+  &:last-child { border-bottom: none; padding-bottom: 0; }
+
+  .mr-name { display: block; font-size: 28rpx; font-weight: 600; color: #2C2C2C; }
+  .mr-sub { display: block; font-size: 22rpx; color: #888; margin-top: 4rpx; }
+
+  .mr-right {
+    display: flex;
+    align-items: center;
+    gap: 10rpx;
+  }
+
+  .mr-badge {
+    font-size: 22rpx;
+    padding: 6rpx 16rpx;
+    border-radius: 14rpx;
+    font-weight: 600;
+
+    &.owner { background: #FFF2DD; color: #B8650A; }
+    &.admin { background: #E8F5EC; color: #2D8B4E; }
+    &.member { background: #F2EFEA; color: #666; }
+  }
+
+  .mr-arrow { font-size: 32rpx; color: #CCC; }
 }
 
 .empty-tip {

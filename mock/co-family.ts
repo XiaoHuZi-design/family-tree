@@ -178,5 +178,18 @@ export default {
     await mockDelay()
     members = members.filter(x => x._id !== memberId)
     return { code: 0, msg: 'success', data: { memberId } }
+  },
+
+  async transferOwnership(familyId: string, targetMemberId: string) {
+    await mockDelay()
+    const target = members.find(x => x._id === targetMemberId)
+    if (!target) return { code: 404, msg: '成员不存在' }
+    members.forEach(m => {
+      if (m.role === 'owner') m.role = 'admin'
+    })
+    target.role = 'owner'
+    const f = families.find(x => x._id === familyId)
+    if (f) f.ownerId = target._id
+    return { code: 0, msg: '族主移交成功', data: { newOwnerMemberId: target._id } }
   }
 }

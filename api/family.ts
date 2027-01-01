@@ -265,6 +265,11 @@ async function deleteMember(memberId: string): Promise<boolean> {
   return true
 }
 
+async function transferOwnership(familyId: string, targetMemberId: string): Promise<any> {
+  const result = await getCloudObject().transferOwnership(familyId, targetMemberId)
+  return handleResult(result)
+}
+
 async function getFamilyStats(): Promise<{
   totalMembers: number
   generationCounts: Record<number, number>
@@ -308,6 +313,7 @@ export const familyApi = {
   searchMembers,
   getContactsByGeneration,
   deleteMember,
+  transferOwnership,
   getFamilyStats
 }
 
