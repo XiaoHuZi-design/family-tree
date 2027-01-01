@@ -56,6 +56,22 @@
           </picker>
         </view>
 
+        <view class="form-item">
+          <text class="form-label">出生日期</text>
+          <picker mode="date" :value="form.birthday || '1990-01-01'" start="1880-01-01" end="2035-12-31" @change="onBirthdayChange">
+            <text class="form-picker" :class="{ muted: !form.birthday }">{{ form.birthday || '选填（生日提醒与年龄）' }}</text>
+          </picker>
+          <text v-if="form.birthday" class="clear-date" @tap="form.birthday = ''">清除</text>
+        </view>
+
+        <view class="form-item">
+          <text class="form-label">忌日追思</text>
+          <picker mode="date" :value="form.deathDate || '2020-01-01'" start="1900-01-01" end="2035-12-31" @change="onDeathDateChange">
+            <text class="form-picker" :class="{ muted: !form.deathDate }">{{ form.deathDate || '选填（先人追思提醒）' }}</text>
+          </picker>
+          <text v-if="form.deathDate" class="clear-date" @tap="form.deathDate = ''">清除</text>
+        </view>
+
         <!-- 仅在编辑已有成员或未选择参照关系时，允许手动微调辈分/称谓 -->
         <view v-if="isEdit || !selectedPureRelation" class="form-item">
           <text class="form-label">辈分（手动）</text>
@@ -158,6 +174,8 @@ const form = ref({
   generation: 1,
   relation: '',
   gender: 0,
+  birthday: '',
+  deathDate: '',
   parentId: '',
   phone: '',
   wechat: '',
@@ -238,6 +256,14 @@ const onGenderChange = (e: any) => {
   form.value.gender = parseInt(e.detail.value, 10)
 }
 
+const onBirthdayChange = (e: any) => {
+  form.value.birthday = e.detail?.value || ''
+}
+
+const onDeathDateChange = (e: any) => {
+  form.value.deathDate = e.detail?.value || ''
+}
+
 const pickLocation = async (target: 'home' | 'grave') => {
   const res = await chooseMapLocation(target === 'home' ? '请输入家庭住址' : '请输入坟位地址')
   if (!res) return
@@ -295,6 +321,8 @@ onLoad(async (options: any) => {
         form.value.generation = data.generation || 1
         form.value.relation = data.relation || ''
         form.value.gender = data.gender || 0
+        form.value.birthday = data.birthday || ''
+        form.value.deathDate = data.deathDate || ''
         form.value.parentId = data.parentId || ''
         form.value.phone = data.phone || ''
         form.value.wechat = data.wechat || ''
@@ -504,6 +532,17 @@ const handleSubmit = async () => {
 
   .hint-text { font-size: 22rpx; color: #2D8B4E; flex: 1; }
   .clear-loc { font-size: 22rpx; color: #E74C3C; margin-left: 12rpx; flex-shrink: 0; }
+}
+
+.clear-date {
+  font-size: 24rpx;
+  color: #999;
+  padding: 6rpx 12rpx;
+  flex-shrink: 0;
+}
+
+.form-picker.muted {
+  color: #999;
 }
 
 .remark-input {

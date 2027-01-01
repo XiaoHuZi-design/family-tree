@@ -597,6 +597,8 @@ module.exports = {
           parentId: member.parentId || '',
           avatar: member.avatar || '',
           gender: member.gender || 0,
+          birthday: member.birthday || '',
+          deathDate: member.deathDate || '',
           relation: member.relation || '',
           remark: member.remark || '',
           role: member.role || ROLES.MEMBER
@@ -690,6 +692,7 @@ module.exports = {
           avatar: member.avatar || '',
           gender: member.gender || 0,
           birthday: member.birthday || '',
+          deathDate: member.deathDate || '',
           relation: member.relation || '',
           remark: member.remark || '',
           role: member.role || ROLES.MEMBER,
@@ -725,6 +728,7 @@ module.exports = {
       avatar,
       gender,
       birthday,
+      deathDate,
       relation,
       remark,
       contact
@@ -764,6 +768,7 @@ module.exports = {
         avatar: avatar || '',
         gender: gender || 0,
         birthday: birthday || '',
+        deathDate: deathDate || '',
         relation: relationDisplay,
         remark: remark ? String(remark).trim().slice(0, 200) : '',
         role: ROLES.MEMBER,
@@ -857,7 +862,7 @@ module.exports = {
         reverseAttachChildId = placement.reverseAttachChildId;
       }
 
-      const allowedFields = ['name', 'generation', 'parentId', 'avatar', 'gender', 'birthday', 'relation', 'remark', 'role'];
+      const allowedFields = ['name', 'generation', 'parentId', 'avatar', 'gender', 'birthday', 'deathDate', 'relation', 'remark', 'role'];
       const merged = {
         ...data,
         ...(computedGeneration !== undefined && { generation: computedGeneration }),

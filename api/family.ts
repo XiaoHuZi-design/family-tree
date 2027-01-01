@@ -18,6 +18,8 @@ export interface FamilyMember {
   graveAddress?: string
   graveLocation?: { latitude: number; longitude: number } | null
   remark?: string
+  birthday?: string
+  deathDate?: string
   parentId?: string
   relativeToMemberId?: string
   children?: FamilyMember[]
@@ -104,6 +106,8 @@ function normalizeMember(m: any): FamilyMember {
     graveAddress: m.graveAddress || '',
     graveLocation: m.graveLocation || null,
     remark: m.remark || '',
+    birthday: m.birthday || '',
+    deathDate: m.deathDate || '',
     gender: m.gender || 0,
     parentId: m.parentId || ''
   }
@@ -209,6 +213,8 @@ async function addMember(memberData: Partial<FamilyMember>): Promise<any> {
     avatar: memberData.avatar || '',
     parentId: memberData.parentId || '',
     relativeToMemberId: memberData.relativeToMemberId || '',
+    birthday: memberData.birthday || '',
+    deathDate: memberData.deathDate || '',
     remark: memberData.remark || '',
     contact: {
       phone: memberData.phone || '',

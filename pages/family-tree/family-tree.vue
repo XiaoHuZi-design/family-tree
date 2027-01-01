@@ -51,9 +51,74 @@
             </view>
           </view>
         </view>
-        <text class="header-subtitle">
-          {{ totalMembers }}位成员 · {{ generationCount }}代传承{{ inviteCode ? ' · 邀请码 ' + inviteCode : '' }}
-        </text>
+        <view class="header-bottom-row">
+          <text class="header-subtitle">
+            {{ totalMembers }}位成员 · {{ generationCount }}代传承{{ inviteCode ? ' · 邀请码 ' + inviteCode : '' }}
+          </text>
+          <view class="stats-toggle-btn" @tap="showInsights = !showInsights">
+            <text class="stats-toggle-text">{{ showInsights ? '收起看板 ▲' : '📊 家族看板 ▼' }}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Collapsible Family Insights Dashboard -->
+      <view v-if="showInsights" class="insights-card">
+        <view class="insights-grid">
+          <view class="ins-item">
+            <text class="ins-num">{{ insights.totalMembers }}</text>
+            <text class="ins-label">总成员</text>
+          </view>
+          <view class="ins-item">
+            <text class="ins-num">{{ insights.generationCount }}世</text>
+            <text class="ins-label">世代跨度</text>
+          </view>
+          <view class="ins-item">
+            <text class="ins-num">{{ insights.maleCount }}/{{ insights.femaleCount }}</text>
+            <text class="ins-label">男/女</text>
+          </view>
+          <view class="ins-item">
+            <text class="ins-num">{{ insights.claimedCount }}</text>
+            <text class="ins-label">已入驻</text>
+          </view>
+        </view>
+        <view v-if="insights.oldestLiving || insights.youngestLiving || insights.graveCount" class="insights-chips">
+          <view v-if="insights.oldestLiving" class="ins-chip" @tap="goDetail(insights.oldestLiving.id)">
+            <text class="ins-chip-text">
+              🌟 最年长：{{ insights.oldestLiving.name }}（{{ insights.oldestLiving.age }}岁·属{{ insights.oldestLiving.zodiac }}）
+            </text>
+          </view>
+          <view v-if="insights.youngestLiving && insights.youngestLiving.id !== insights.oldestLiving?.id" class="ins-chip" @tap="goDetail(insights.youngestLiving.id)">
+            <text class="ins-chip-text">
+              🌱 最年幼：{{ insights.youngestLiving.name }}（{{ insights.youngestLiving.age }}岁·属{{ insights.youngestLiving.zodiac }}）
+            </text>
+          </view>
+          <view v-if="insights.graveCount" class="ins-chip">
+            <text class="ins-chip-text">📍 已录先人坟位：{{ insights.graveCount }} 处</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Upcoming Birthday / Memorial Reminder Banner -->
+      <view v-if="insights.reminders.length > 0" class="reminder-box">
+        <view
+          v-for="rem in visibleReminders"
+          :key="`${rem.type}-${rem.memberId}`"
+          class="reminder-row"
+          :class="rem.type"
+          @tap="goDetail(rem.memberId)"
+        >
+          <text class="reminder-text">{{ rem.label }}</text>
+          <text class="reminder-arrow">›</text>
+        </view>
+        <view
+          v-if="insights.reminders.length > 1"
+          class="reminder-more"
+          @tap="expandReminders = !expandReminders"
+        >
+          <text class="reminder-more-text">
+            {{ expandReminders ? '收起更多提醒' : `还有 ${insights.reminders.length - 1} 条近期提醒，点击展开` }}
+          </text>
+        </view>
       </view>
 
       <!-- Search Bar + View Mode Switcher -->
@@ -171,6 +236,7 @@ import { useFamilyStore } from '@/stores/familyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { getCurrentFamilyId, type FamilyMember } from '@/api/family'
 import { getRelativeGenerationLabel, buildInviteShareText } from '@/utils/kinship'
+import { computeFamilyInsights } from '@/utils/family-insights'
 import FamilyTreeCanvas from '@/components/FamilyTreeCanvas/FamilyTreeCanvas.vue'
 
 interface GenerationGroup {
@@ -189,6 +255,13 @@ const viewMode = ref<'cards' | 'tree'>(
   uni.getStorageSync('treeViewMode') === 'tree' ? 'tree' : 'cards'
 )
 const highlightMemberId = ref('')
+const showInsights = ref(false)
+const expandReminders = ref(false)
+
+const insights = computed(() => computeFamilyInsights(familyStore.familyTree || []))
+const visibleReminders = computed(() =>
+  expandReminders.value ? insights.value.reminders : insights.value.reminders.slice(0, 1)
+)
 
 const setViewMode = (mode: 'cards' | 'tree') => {
   viewMode.value = mode
@@ -625,6 +698,128 @@ onShareAppMessage(() => ({
   font-size: 22rpx;
   color: #2D8B4E;
   font-weight: 600;
+}
+
+.header-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.stats-toggle-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+.stats-toggle-text {
+  font-size: 22rpx;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.insights-card {
+  background: #FFFFFF;
+  border-radius: 22rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.05);
+
+  .insights-grid {
+    display: flex;
+    justify-content: space-between;
+    gap: 12rpx;
+  }
+
+  .ins-item {
+    flex: 1;
+    background: #F6FBF8;
+    border-radius: 16rpx;
+    padding: 18rpx 8rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .ins-num {
+    font-size: 32rpx;
+    font-weight: 700;
+    color: #2D8B4E;
+  }
+
+  .ins-label {
+    font-size: 22rpx;
+    color: #777;
+    margin-top: 6rpx;
+  }
+
+  .insights-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12rpx;
+    margin-top: 18rpx;
+    padding-top: 16rpx;
+    border-top: 1rpx solid #F0EDE8;
+  }
+
+  .ins-chip {
+    background: #FAF6EE;
+    border-radius: 24rpx;
+    padding: 8rpx 18rpx;
+  }
+
+  .ins-chip-text {
+    font-size: 23rpx;
+    color: #6B5229;
+  }
+}
+
+.reminder-box {
+  background: #FFFBF2;
+  border: 1rpx solid #F3DFB8;
+  border-radius: 20rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 20rpx;
+
+  .reminder-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10rpx 0;
+    gap: 12rpx;
+
+    &.memorial,
+    &.qingming {
+      .reminder-text { color: #54665A; }
+    }
+  }
+
+  .reminder-text {
+    flex: 1;
+    font-size: 25rpx;
+    color: #8A540E;
+    font-weight: 500;
+  }
+
+  .reminder-arrow {
+    font-size: 32rpx;
+    color: #C79A54;
+  }
+
+  .reminder-more {
+    text-align: center;
+    padding-top: 8rpx;
+    border-top: 1rpx dashed #F0DFC0;
+    margin-top: 4rpx;
+  }
+
+  .reminder-more-text {
+    font-size: 22rpx;
+    color: #A6752B;
+  }
 }
 
 .header-card {

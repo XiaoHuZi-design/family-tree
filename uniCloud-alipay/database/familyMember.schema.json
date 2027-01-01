@@ -48,7 +48,11 @@
     },
     "birthday": {
       "bsonType": "string",
-      "description": "生日"
+      "description": "出生日期（YYYY-MM-DD）"
+    },
+    "deathDate": {
+      "bsonType": "string",
+      "description": "逝世/追思日期（YYYY-MM-DD，选填）"
     },
     "relation": {
       "bsonType": "string",

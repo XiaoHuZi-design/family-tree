@@ -138,7 +138,7 @@ export default {
       graveLocation: data.contact?.graveLocation || null,
       avatar: '',
       role: 'member',
-      birthday: null,
+      birthday: data.birthday || null,
       remark: data.remark || ''
     }
     members.push(newMember)
