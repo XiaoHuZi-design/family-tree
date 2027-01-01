@@ -25,10 +25,100 @@
         <view class="detail-tags">
           <view class="d-tag gen">第{{ member.generation }}代</view>
           <view v-if="member.relation" class="d-tag rel">{{ member.relation }}</view>
+          <view v-if="memberAge !== null" class="d-tag gen">{{ memberAge }}岁{{ memberZodiac ? ` · 属${memberZodiac}` : '' }}</view>
+        </view>
+
+        <!-- Quick Action Pills -->
+        <view class="quick-bar">
+          <view v-if="member.phone" class="q-btn" @tap="callPhone">
+            <text class="q-text">📞 致电</text>
+          </view>
+          <view class="q-btn" @tap="goAddRelative">
+            <text class="q-text">➕ 添Ta亲属</text>
+          </view>
+          <view class="q-btn" @tap="goEdit">
+            <text class="q-text">✏️ 补充资料</text>
+          </view>
         </view>
       </view>
 
       <view class="info-section">
+        <!-- 智能亲属称谓卡 -->
+        <view v-if="kinshipInfo" class="info-card kinship-banner-card">
+          <view class="kinship-head">
+            <text class="kinship-label">🧭 与我的称谓推算</text>
+            <text class="kinship-title-pill">{{ kinshipInfo.title }}</text>
+          </view>
+          <text class="kinship-chain">{{ kinshipInfo.chainText }}</text>
+        </view>
+
+        <!-- 直系亲属快速跳转 -->
+        <view v-if="parentMember || siblingMembers.length || childMembers.length" class="info-card">
+          <view class="card-title-row">
+            <text class="card-emoji">🌿</text>
+            <text class="card-title">直系血脉关联</text>
+          </view>
+          <view v-if="parentMember" class="rel-group">
+            <text class="rel-group-label">长辈</text>
+            <view class="rel-chips">
+              <view class="rel-chip" @tap="openOtherMember(parentMember._id)">
+                <text class="rel-chip-text">{{ parentMember.name }}</text>
+              </view>
+            </view>
+          </view>
+          <view v-if="siblingMembers.length" class="rel-group">
+            <text class="rel-group-label">同父/母兄弟姐妹</text>
+            <view class="rel-chips">
+              <view
+                v-for="sib in siblingMembers"
+                :key="sib._id"
+                class="rel-chip"
+                @tap="openOtherMember(sib._id)"
+              >
+                <text class="rel-chip-text">{{ sib.name }}</text>
+              </view>
+            </view>
+          </view>
+          <view v-if="childMembers.length" class="rel-group">
+            <text class="rel-group-label">子女（{{ childMembers.length }}人）</text>
+            <view class="rel-chips">
+              <view
+                v-for="ch in childMembers"
+                :key="ch._id"
+                class="rel-chip child"
+                @tap="openOtherMember(ch._id)"
+              >
+                <text class="rel-chip-text">{{ ch.name }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 生平与档案 -->
+        <view class="info-card">
+          <view class="card-title-row">
+            <text class="card-emoji">🪪</text>
+            <text class="card-title">生平档案</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">性别</text>
+            <text class="info-value">{{ genderText }}</text>
+          </view>
+          <view v-if="member.birthday" class="info-row">
+            <text class="info-label">出生日期</text>
+            <text class="info-value">
+              {{ member.birthday }}{{ memberAge !== null ? `（${member.deathDate ? '享年' : ''}${memberAge}岁${memberZodiac ? ' · 属' + memberZodiac : ''}）` : '' }}
+            </text>
+          </view>
+          <view v-if="member.deathDate" class="info-row">
+            <text class="info-label">忌日追思</text>
+            <text class="info-value">{{ member.deathDate }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">入驻状态</text>
+            <text class="info-value">{{ member.userId ? '✅ 已关联本人账号' : '⏳ 暂未认领（可分享邀请码认领）' }}</text>
+          </view>
+        </view>
         <!-- 联系方式 -->
         <view class="info-card">
           <view class="card-title-row">
@@ -110,6 +200,8 @@ import { useFamilyStore } from '@/stores/familyStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import familyApi, { type FamilyMember } from '@/api/family'
 import { openMapLocation } from '@/utils/map-helper'
+import { calculateKinshipBetween } from '@/utils/kinship'
+import { calcAge, getChineseZodiac, flattenFamilyTree } from '@/utils/family-insights'
 
 const familyStore = useFamilyStore()
 const settingsStore = useSettingsStore()
@@ -141,6 +233,48 @@ const avatarEmoji = computed(() => {
   return '🧑'
 })
 
+const genderText = computed(() => {
+  const g = member.value?.gender
+  if (g === 1) return '男'
+  if (g === 2) return '女'
+  return '未填写'
+})
+
+const memberAge = computed(() => calcAge(member.value?.birthday, member.value?.deathDate))
+const memberZodiac = computed(() => getChineseZodiac(member.value?.birthday))
+
+const allMembersFlat = computed(() => flattenFamilyTree(familyStore.familyTree || []))
+
+const selfMember = computed(() => {
+  const u = uni.getStorageSync('userInfo')
+  const uid = u?._id || u?.uid || ''
+  if (!uid) return null
+  return allMembersFlat.value.find((m) => m.userId && m.userId === uid) || null
+})
+
+const kinshipInfo = computed(() => {
+  if (!member.value?._id || !selfMember.value?._id) return null
+  return calculateKinshipBetween(familyStore.familyTree || [], selfMember.value._id, member.value._id)
+})
+
+const parentMember = computed(() => {
+  const pid = member.value?.parentId
+  if (!pid) return null
+  return allMembersFlat.value.find((m) => m._id === pid) || null
+})
+
+const siblingMembers = computed(() => {
+  const pid = member.value?.parentId
+  if (!pid || !member.value?._id) return []
+  return allMembersFlat.value.filter((m) => m.parentId === pid && m._id !== member.value!._id)
+})
+
+const childMembers = computed(() => {
+  const mid = member.value?._id
+  if (!mid) return []
+  return allMembersFlat.value.filter((m) => m.parentId === mid)
+})
+
 const loadDetail = async () => {
   if (!memberId.value) {
     loading.value = false
@@ -148,6 +282,9 @@ const loadDetail = async () => {
   }
   loading.value = true
   try {
+    if (!familyStore.familyTree.length) {
+      await familyStore.fetchFamilyTree()
+    }
     member.value = await familyApi.getMemberDetail(memberId.value)
   } catch (error) {
     console.error('Failed to load member detail', error)
@@ -172,6 +309,16 @@ onShow(() => {
 const goEdit = () => {
   if (!member.value?._id) return
   uni.navigateTo({ url: `/pages/member/add-member?editId=${member.value._id}` })
+}
+
+const goAddRelative = () => {
+  if (!member.value?._id) return
+  uni.navigateTo({ url: `/pages/member/add-member?refId=${member.value._id}` })
+}
+
+const openOtherMember = (id?: string) => {
+  if (!id || id === memberId.value) return
+  uni.navigateTo({ url: `/pages/member/member-detail?id=${id}` })
 }
 
 const callPhone = () => {
@@ -299,7 +446,9 @@ const handleDelete = () => {
 
   .detail-tags {
     display: flex;
-    gap: 16rpx;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14rpx;
 
     .d-tag {
       padding: 8rpx 24rpx;
@@ -308,6 +457,102 @@ const handleDelete = () => {
 
       &.gen { background: rgba(255, 255, 255, 0.25); color: #FFFFFF; }
       &.rel { background: #FFFFFF; color: #2D8B4E; font-weight: 600; }
+    }
+  }
+
+  .quick-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16rpx;
+    margin-top: 28rpx;
+
+    .q-btn {
+      padding: 12rpx 24rpx;
+      border-radius: 30rpx;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1rpx solid rgba(255, 255, 255, 0.35);
+
+      &:active { opacity: 0.8; }
+
+      .q-text {
+        font-size: 24rpx;
+        color: #FFFFFF;
+        font-weight: 600;
+      }
+    }
+  }
+}
+
+.kinship-banner-card {
+  background: linear-gradient(135deg, #F5FBF7 0%, #FFFDF8 100%) !important;
+  border: 2rpx solid #D4ECDC;
+
+  .kinship-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  .kinship-label {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #2D6B44;
+  }
+
+  .kinship-title-pill {
+    padding: 8rpx 24rpx;
+    border-radius: 24rpx;
+    background: #2D8B4E;
+    color: #FFFFFF;
+    font-size: 28rpx;
+    font-weight: 700;
+  }
+
+  .kinship-chain {
+    font-size: 24rpx;
+    color: #6E7E74;
+    line-height: 1.5;
+  }
+}
+
+.rel-group {
+  margin-bottom: 18rpx;
+
+  &:last-child { margin-bottom: 0; }
+
+  .rel-group-label {
+    display: block;
+    font-size: 23rpx;
+    color: #999;
+    margin-bottom: 10rpx;
+  }
+
+  .rel-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12rpx;
+  }
+
+  .rel-chip {
+    padding: 10rpx 24rpx;
+    border-radius: 26rpx;
+    background: #F4F1EC;
+    border: 1rpx solid #E5DFD5;
+
+    &.child {
+      background: #EEF8F1;
+      border-color: #CDE6D5;
+      .rel-chip-text { color: #2D8B4E; }
+    }
+
+    &:active { opacity: 0.75; }
+
+    .rel-chip-text {
+      font-size: 26rpx;
+      font-weight: 600;
+      color: #333;
     }
   }
 }

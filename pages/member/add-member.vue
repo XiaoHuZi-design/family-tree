@@ -308,10 +308,13 @@ onLoad(async (options: any) => {
   }
   existingMembers.value = flattenTree(store.familyTree as any || [])
 
-  // 默认选中「当前登录用户自己」作为参照人，体验最直观
+  // 优先选中入口传入的 refId，其次默认选中「当前登录用户自己」作为参照人
   const myUid = uni.getStorageSync('userInfo')?._id || ''
+  const presetRefIdx = options?.refId
+    ? existingMembers.value.findIndex(m => m.id === options.refId)
+    : -1
   const myIdx = existingMembers.value.findIndex(m => m.userId && m.userId === myUid)
-  refMemberIndex.value = myIdx >= 0 ? myIdx : 0
+  refMemberIndex.value = presetRefIdx >= 0 ? presetRefIdx : (myIdx >= 0 ? myIdx : 0)
 
   if (isEdit.value && editId.value) {
     try {
